@@ -135,7 +135,9 @@ These checks can be pre-screened automatically with `partridge/flag_novel_insert
 python partridge/flag_novel_insertions.py --audit-xlsx isa.audit.xlsx --bam [bam] --sample [Expt.ID] \
   --genome mm39.fa --blat-db mm39.2bit --rmsk rmsk.txt.gz --output isa.audit.flagged.xlsx
 ```
-See the docstring at the top of the script for how each rule is evaluated and for all options.
+See the docstring at the top of the script for how each rule is evaluated and for all options. Two rules are interpreted more specifically than the wording above:
+* Rule 2 fails only when the site lies in an IAP or another ERVK element (`--repeat-pattern`, default `IAP|ERVK`). Validated insertions often lie in LINEs, SINEs, MaLR LTRs or DNA transposons, so other repeats are listed in `overlapping_repeats` but do not fail the rule; `--repeat-pattern .` makes any repeat fail.
+* Rule 5 uses at most 150 bp of each LTR end (`--max-query-side`). With long reads the two ends otherwise overlap inside the LTR, and BLAT's identity drops below 93% for the true source. Rule 5 is required, because the source element is needed to design primers that confirm the insertion. Sources scoring within 1% of the best (`--score-tolerance`) are all listed in `source_candidates`, and `source_unique` is FALSE when there is more than one; check them all before designing primers.
 
 Some information needed for this annotation can be found in the non-standard fasta files:
 

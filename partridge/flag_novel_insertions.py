@@ -40,9 +40,15 @@ reference forward strand.
 
 Rule 1  LTR coverage: at least one concordant clip longer than
         --min-ltr-len (20) bp on both the right and the left side.
-Rule 2  Not in a repeat: no RepeatMasker element overlaps the TSD extended by
-        --repeat-flank bp on each side. Overlapping repeats are listed so you
-        can judge whether they are "obviously repetitive". NA without --rmsk.
+Rule 2  Not in a repeat: no RepeatMasker element whose name, class or family
+        matches --repeat-pattern (default "IAP|ERVK": IAPs and the rest of
+        their ERVK family) overlaps the TSD extended by --repeat-flank bp on
+        each side. Insertions into other repeats (LINEs, SINEs, ERVL-MaLRs,
+        DNA transposons) are common among validated insertions and pass;
+        "--repeat-pattern ." makes any repeat fail. All overlapping repeats
+        are listed in "overlapping_repeats" so you can judge whether they are
+        "obviously repetitive", the ones that fail the rule in
+        "blocking_repeats". NA without --rmsk.
 Rule 3  Concordant LTR start: every clip near the site starts the LTR at the
         same place. A clip whose junction is d bp from the breakpoint (the
         aligner clipped or extended a few bases) is concordant if |d| <=
@@ -57,15 +63,27 @@ Rule 4  TSD: the right breakpoint lies inside or past the left one, so the
         counts the 6 bp AGGAGG).
 Rule 5  Source LTR pair: the right-clip consensus followed directly by the
         left-clip consensus (the query pasted into UCSC BLAT in the manual
-        protocol) is aligned to the genome with BLAT. Hits with identity >
+        protocol), each cut to its --max-query-side (150) bp next to the
+        junction, is aligned to the genome with BLAT. The cut keeps the two
+        halves from overlapping inside one LTR (~350 bp for IAPs): with long
+        reads they otherwise do, the query becomes longer than the LTR it
+        matches and the identity is penalised for the size difference, so
+        the true source can fall below the threshold. Hits with identity >
         --min-identity (93%, computed as on the UCSC BLAT web page via
-        pslCalcMilliBad) that cover >= --min-query-cov of the query qualify.
-        Among the best-scoring qualifying hits, each one with another
-        qualifying hit on the same chromosome and strand starting
-        --pair-min to --pair-max bp (2-8 kb) away is a candidate source:
-        both LTRs of one full-length element. "source" is the first
-        candidate (span of both LTRs, 1-based), "source_candidates" lists
-        all, "source_unique" says whether there is exactly one.
+        pslCalcMilliBad) that cover >= --min-query-cov of the query and
+        span at most --max-hit-span (1000) bp of genome qualify; the span
+        limit removes gapped alignments over hundreds of kb, which are not
+        LTRs. Hits scoring within --score-tolerance (1%) of the best
+        qualifying hit are the best hits, so near-equal sources are not
+        decided by a point of score. Each best hit with another qualifying
+        hit on the same chromosome and strand starting --pair-min to
+        --pair-max bp (2-8 kb) away is a candidate source: both LTRs of one
+        full-length element. Candidates are ranked by the summed score of
+        their two LTR hits; "source" is the first (span of both LTRs,
+        1-based), "source_candidates" lists all, "source_unique" says
+        whether there is exactly one. Rule 5 is required: the source is
+        needed to design primers that confirm the insertion. With several
+        candidates, check them all before designing primers.
         BLAT edges can lie a few bp inside the element (LTR bases matching
         the genome at the insertion site are missing from the query; on the
         test data the end is 31781570 instead of 31781572). With --rmsk, each
@@ -93,6 +111,7 @@ import gzip
 import logging
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -210,6 +229,12 @@ def parse_args():
     p.add_argument("--min-clip-len", type=int, default=5)
     p.add_argument("--min-ltr-len", type=int, default=20, help="rule 1, exclusive")
     p.add_argument("--repeat-flank", type=int, default=0, help="rule 2")
+    p.add_argument(
+        "--repeat-pattern",
+        default="IAP|ERVK",
+        help="rule 2: regex on repeat name/class/family; overlapping repeats "
+        "that match fail the rule ('.' = any repeat; default: %(default)s)",
+    )
     p.add_argument("--max-shift", type=int, default=5, help="rule 3")
     p.add_argument("--min-tsd", type=int, default=3, help="rule 4, inclusive")
     p.add_argument("--max-tsd", type=int, default=29, help="rule 4, inclusive")
@@ -217,6 +242,24 @@ def parse_args():
         "--min-identity", type=float, default=93.0, help="rule 5, %%, exclusive"
     )
     p.add_argument("--min-query-cov", type=float, default=0.9, help="rule 5")
+    p.add_argument(
+        "--max-query-side",
+        type=int,
+        default=150,
+        help="rule 5: bp of each clip consensus used in the BLAT query (0: all)",
+    )
+    p.add_argument(
+        "--max-hit-span",
+        type=int,
+        default=1000,
+        help="rule 5: largest genome span (bp) of a qualifying hit (0: no limit)",
+    )
+    p.add_argument(
+        "--score-tolerance",
+        type=float,
+        default=0.01,
+        help="rule 5: hits within this fraction of the best score are best hits",
+    )
     p.add_argument("--pair-min", type=int, default=2000, help="rule 5, bp")
     p.add_argument("--pair-max", type=int, default=8000, help="rule 5, bp")
     p.add_argument(
@@ -405,7 +448,9 @@ def read_repeats(path, seqnames):
     Load a RepeatMasker annotation for the chromosomes of interest (rule 2).
 
     The format is detected from the first line: UCSC rmsk.txt (>= 13
-    columns, numeric "bin" first) or BED (chrom, start, end, name).
+    columns, numeric "bin" first) or BED (chrom, start, end, name and, with
+    8 or more columns, the repeat family in column 8 as written by the
+    partridge-workflow: name, score, strand, class, family).
 
     Parameters
     ----------
@@ -417,13 +462,17 @@ def read_repeats(path, seqnames):
     Returns
     -------
     dict of str to pandas.DataFrame
-        Per chromosome, a table with 0-based half-open "start"/"end" and a
-        "name" (repName/repClass for rmsk.txt, column 4 for BED).
+        Per chromosome, a table with 0-based half-open "start"/"end", a
+        "name" (repName/repClass for rmsk.txt, column 4 for BED) and a
+        "family" (repFamily for rmsk.txt, column 8 for BED, else empty).
     """
     with gzip.open(path, "rt") if path.endswith(".gz") else open(path) as fh:
         first = fh.readline().rstrip("\n").split("\t")
     if len(first) >= 13 and first[0].isdigit():  # UCSC rmsk.txt
-        cols, names = [5, 6, 7, 10, 11], ["chrom", "start", "end", "name", "rclass"]
+        cols = [5, 6, 7, 10, 11, 12]
+        names = ["chrom", "start", "end", "name", "rclass", "family"]
+    elif len(first) >= 8:  # BED with class and family
+        cols, names = [0, 1, 2, 3, 7], ["chrom", "start", "end", "name", "family"]
     else:  # BED
         cols, names = [0, 1, 2, 3], ["chrom", "start", "end", "name"]
     rep = pd.read_csv(
@@ -438,6 +487,9 @@ def read_repeats(path, seqnames):
     rep = rep[rep["chrom"].isin(seqnames)]
     if "rclass" in rep:
         rep["name"] = rep["name"] + "/" + rep["rclass"]
+    if "family" not in rep:
+        rep["family"] = ""
+    rep["family"] = rep["family"].fillna("").astype(str)
     return {c: g for c, g in rep.groupby("chrom")}
 
 
@@ -532,8 +584,10 @@ def source_pairs(hits, args):
     """
     Find candidate source elements (LTR pairs) among one query's BLAT hits.
 
-    Hits qualify with identity > args.min_identity and query coverage >=
-    args.min_query_cov. Each best-scoring qualifying hit is paired with every
+    Hits qualify with identity > args.min_identity, query coverage >=
+    args.min_query_cov and a genome span of at most args.max_hit_span bp
+    (0: no limit). Hits scoring within args.score_tolerance (a fraction) of
+    the best qualifying score are best hits; each is paired with every
     qualifying hit on the same chromosome and strand whose start lies
     args.pair_min to args.pair_max bp away, i.e. the other LTR of the same
     full-length element (rule 5).
@@ -543,22 +597,26 @@ def source_pairs(hits, args):
     hits : pandas.DataFrame
         BLAT hits of one query, from run_blat().
     args : argparse.Namespace
-        Parsed arguments (min_identity, min_query_cov, pair_min, pair_max).
+        Parsed arguments (min_identity, min_query_cov, max_hit_span,
+        score_tolerance, pair_min, pair_max).
 
     Returns
     -------
     tuple
-        (qualifying hits as a DataFrame, sorted list of unique pairs as
-        (chrom, start, end, strand) with 1-based start and end spanning both
-        LTRs).
+        (qualifying hits as a DataFrame, list of unique pairs as (chrom,
+        start, end, strand) with 1-based start and end spanning both LTRs,
+        best first: highest summed score of the two LTR hits, then by
+        position).
     """
     ok = hits[
         (hits.identity > args.min_identity) & (hits.query_cov >= args.min_query_cov)
     ]
+    if args.max_hit_span:
+        ok = ok[(ok.tEnd - ok.tStart) <= args.max_hit_span]
     if ok.empty:
         return ok, []
-    best = ok[ok.score == ok.score.max()]
-    pairs = set()
+    best = ok[ok.score >= ok.score.max() * (1 - args.score_tolerance)]
+    pairs = {}  # pair -> summed score of its two LTR hits
     for _, h in best.iterrows():
         partners = ok[
             (ok.tName == h.tName)
@@ -566,10 +624,9 @@ def source_pairs(hits, args):
             & ((ok.tStart - h.tStart).abs().between(args.pair_min, args.pair_max))
         ]
         for _, m in partners.iterrows():
-            pairs.add(
-                (h.tName, min(h.tStart, m.tStart) + 1, max(h.tEnd, m.tEnd), h.strand)
-            )
-    return ok, sorted(pairs)
+            pair = (h.tName, min(h.tStart, m.tStart) + 1, max(h.tEnd, m.tEnd), h.strand)
+            pairs[pair] = max(pairs.get(pair, 0), h.score + m.score)
+    return ok, sorted(pairs, key=lambda p: (-pairs[p], p))
 
 
 def snap_to_repeats(pair, repeats, max_dist, min_inward=50):
@@ -641,6 +698,7 @@ def main():
     audit = pd.read_excel(args.audit_xlsx)
     bam_of = dict(zip(args.sample, args.bam))
     genome = pysam.FastaFile(args.genome)
+    repeat_re = re.compile(args.repeat_pattern)
     repeats = (
         read_repeats(args.rmsk, set(audit["seqname"].astype(str)))
         if args.rmsk
@@ -700,7 +758,17 @@ def main():
                     res["overlapping_repeats"] = (
                         ";".join(hit["name"]) if len(hit) else ""
                     )
-                    res["rule2_not_repetitive"] = len(hit) == 0
+                    blocking = (
+                        [
+                            n
+                            for n, f in zip(hit["name"], hit["family"])
+                            if repeat_re.search(f"{n}/{f}")
+                        ]
+                        if len(hit)
+                        else []
+                    )
+                    res["blocking_repeats"] = ";".join(blocking)
+                    res["rule2_not_repetitive"] = not blocking
 
                 res["n_discordant_clips"] = right.n_discordant + left.n_discordant
                 res["rule3_concordant_ltr_start"] = (
@@ -708,8 +776,11 @@ def main():
                 )
 
                 if right.consensus and left.consensus:
-                    # left consensus is stored junction-first; restore + strand
-                    q = right.consensus + left.consensus[::-1]
+                    # both consensuses are junction-first, so [:n] keeps the
+                    # n bp next to the junction; the left one is reversed
+                    # back to the + strand
+                    n = args.max_query_side or None
+                    q = right.consensus[:n] + left.consensus[:n][::-1]
                     res["blat_query"] = q
                     queries[str(idx)] = q
                 res["rule5_source_ltr_pair"] = False
