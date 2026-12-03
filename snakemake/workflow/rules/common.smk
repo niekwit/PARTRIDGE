@@ -18,9 +18,9 @@ def samples():
     return df["Expt.ID"].tolist()
 
 
-# The PARTRIDGE code (partridge/, scripts/) is in the repository root, one
-# level above the directory of the Snakefile
-PARTRIDGE_DIR = os.path.normpath(os.path.join(workflow.basedir, ".."))
+# The PARTRIDGE code (partridge/, scripts/, resources/) is in the repository
+# root, two levels above the directory of the Snakefile (snakemake/workflow/)
+PARTRIDGE_DIR = os.path.normpath(os.path.join(workflow.basedir, "..", ".."))
 
 genome_resources = GenomeResources(config["genome"], config["ensembl_genome_build"])
 GENOME = genome_resources.genome

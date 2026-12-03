@@ -44,19 +44,19 @@ replications of IAPs by deep genomic enrichment) by Jeremy Deuel.
 
 ### Set up the analysis directory
 
-The workflow lives in the PARTRIDGE repository (`workflow/`) and calls the PARTRIDGE scripts
-(`partridge/`, `scripts/`) from the same repository. The easiest way to run it is to clone the
-repository as the analysis directory:
+The workflow lives in the `snakemake/` directory of the PARTRIDGE repository and calls the
+PARTRIDGE scripts (`partridge/`, `scripts/`) and the IAP HMM (`resources/iap.hmm`) from the
+repository root. Clone the repository and run the workflow from `snakemake/`:
 
 ```bash
-git clone https://github.com/niekwit/PARTRIDGE.git my_analysis
-cd my_analysis
+git clone https://github.com/niekwit/PARTRIDGE.git
+cd PARTRIDGE/snakemake
 ```
 
-The analysis directory must look like this:
+The analysis directory (`snakemake/`) must look like this:
 
 ```
-my_analysis/
+snakemake/
 ├── config/
 │   ├── config.yaml
 │   └── metadata.xlsx
@@ -65,16 +65,18 @@ my_analysis/
 │   ├── sampleA_R2_001.fastq.gz
 │   ├── sampleB_R1_001.fastq.gz
 │   └── sampleB_R2_001.fastq.gz
-├── partridge/
-├── resources/
-│   └── iap.hmm
-├── scripts/
 └── workflow/
 ```
 
 - **`reads/`**: paired-end gzipped FASTQ files named `{sample}_R1_001.fastq.gz` and
   `{sample}_R2_001.fastq.gz`, where `{sample}` matches the `Expt.ID` column in `config/metadata.xlsx`.
-- **`resources/iap.hmm`**: the IAP HMM. It is part of the repository, so a clone already has it.
+
+To keep the analysis outside the repository, put `config/` and `reads/` in any directory and
+point Snakemake to the Snakefile:
+
+```bash
+snakemake --snakefile /path/to/PARTRIDGE/snakemake/workflow/Snakefile --directory my_analysis -n
+```
 
 ### Configuration
 
@@ -133,7 +135,7 @@ To keep conda environments in a central location (e.g. to reuse them between ana
 `--conda-prefix /path/to/conda_envs`.
 
 Memory and thread settings can be set in a [workflow profile](https://snakemake.readthedocs.io/en/stable/executing/cli.html#profiles)
-in `profiles/` (see [`profiles/README.md`](../profiles/README.md)) and passed with `--workflow-profile`.
+in `profiles/` (see [`profiles/README.md`](profiles/README.md)) and passed with `--workflow-profile`.
 
 ## Output
 

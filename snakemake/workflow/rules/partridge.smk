@@ -1,3 +1,16 @@
+# The IAP HMM is part of the PARTRIDGE repository; copy it to resources/ so
+# that hmmpress writes its index files there and not into the repository
+rule copy_hmm:
+    input:
+        os.path.join(PARTRIDGE_DIR, "resources/iap.hmm"),
+    output:
+        "resources/iap.hmm",
+    log:
+        "logs/copy_hmm.log",
+    shell:
+        "cp {input} {output} > {log} 2>&1"
+
+
 rule press_model:
     input:
         hmm="resources/iap.hmm",

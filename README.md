@@ -13,8 +13,8 @@ This program is used to analyse IAP driven insertions in hybridisation capture e
 ## Snakemake workflow
 
 The bioinformatic steps 1-3, the evidence collection of step 4, and a pre-screen of the step 5
-validation rules can be run as a Snakemake workflow (`workflow/`, `config/`). See
-[`workflow/README.md`](workflow/README.md) for usage and output.
+validation rules can be run as a Snakemake workflow (`snakemake/`). See
+[`snakemake/README.md`](snakemake/README.md) for usage and output.
 
 # Wetlab part
 

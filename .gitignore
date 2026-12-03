@@ -1,10 +1,10 @@
-results/**
-resources/**
-logs/**
-.snakemake
-.snakemake/**
-.test/results/*
-workflow/notebooks/.ipynb_checkpoints/**
+snakemake/results/
+snakemake/resources/
+snakemake/logs/
+snakemake/reads/
+**/.snakemake/
+snakemake/.test/results/
+snakemake/workflow/notebooks/.ipynb_checkpoints/
 **/.Rhistory
 **/*.Rproj
 **/.Rproj.user/**
