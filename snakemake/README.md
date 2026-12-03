@@ -44,39 +44,41 @@ replications of IAPs by deep genomic enrichment) by Jeremy Deuel.
 
 ### Set up the analysis directory
 
-The workflow lives in the `snakemake/` directory of the PARTRIDGE repository and calls the
-PARTRIDGE scripts (`partridge/`, `scripts/`) and the IAP HMM (`resources/iap.hmm`) from the
-repository root. Clone the repository and run the workflow from `snakemake/`:
+Clone the PARTRIDGE repository once; it holds the workflow (`snakemake/workflow/`) and the
+PARTRIDGE scripts it calls (`partridge/`, `scripts/`, `resources/iap.hmm`):
 
 ```bash
-git clone https://github.com/niekwit/PARTRIDGE.git
-cd PARTRIDGE/snakemake
+git clone https://github.com/niekwit/PARTRIDGE.git /path/to/PARTRIDGE
 ```
 
-The analysis directory (`snakemake/`) must look like this:
+Run each analysis in its own directory outside the repository. It only needs `config/` and
+`reads/`; the workflow and scripts are used from the clone and are not copied in. Start from the
+example configuration in the repository:
+
+```bash
+mkdir -p my_analysis/reads
+cp -r /path/to/PARTRIDGE/snakemake/config my_analysis/
+```
+
+The analysis directory must look like this:
 
 ```
-snakemake/
+my_analysis/
 ├── config/
 │   ├── config.yaml
 │   └── metadata.xlsx
-├── reads/
-│   ├── sampleA_R1_001.fastq.gz
-│   ├── sampleA_R2_001.fastq.gz
-│   ├── sampleB_R1_001.fastq.gz
-│   └── sampleB_R2_001.fastq.gz
-└── workflow/
+└── reads/
+    ├── sampleA_R1_001.fastq.gz
+    ├── sampleA_R2_001.fastq.gz
+    ├── sampleB_R1_001.fastq.gz
+    └── sampleB_R2_001.fastq.gz
 ```
 
 - **`reads/`**: paired-end gzipped FASTQ files named `{sample}_R1_001.fastq.gz` and
   `{sample}_R2_001.fastq.gz`, where `{sample}` matches the `Expt.ID` column in `config/metadata.xlsx`.
 
-To keep the analysis outside the repository, put `config/` and `reads/` in any directory and
-point Snakemake to the Snakefile:
-
-```bash
-snakemake --snakefile /path/to/PARTRIDGE/snakemake/workflow/Snakefile --directory my_analysis -n
-```
+The workflow finds the PARTRIDGE scripts relative to its own Snakefile, so keep
+`snakemake/workflow/` inside the clone: a copy of `workflow/` on its own does not work.
 
 ### Configuration
 
@@ -111,16 +113,18 @@ Example:
 
 ### Run the workflow
 
+Run all commands from the analysis directory and point Snakemake to the Snakefile in the clone.
 Check what will be run with a dry run:
 
 ```bash
-snakemake -n
+cd my_analysis
+snakemake --snakefile /path/to/PARTRIDGE/snakemake/workflow/Snakefile -n
 ```
 
 Run with **conda** (one environment per rule):
 
 ```bash
-snakemake --cores 24 --sdm conda
+snakemake --snakefile /path/to/PARTRIDGE/snakemake/workflow/Snakefile --cores 24 --sdm conda
 ```
 
 Run with **apptainer/singularity**, using the pre-built Docker image
@@ -128,14 +132,15 @@ Run with **apptainer/singularity**, using the pre-built Docker image
 that contains all conda environments of the workflow:
 
 ```bash
-snakemake --cores 24 --sdm conda apptainer
+snakemake --snakefile /path/to/PARTRIDGE/snakemake/workflow/Snakefile --cores 24 --sdm conda apptainer
 ```
 
 To keep conda environments in a central location (e.g. to reuse them between analyses), add
 `--conda-prefix /path/to/conda_envs`.
 
 Memory and thread settings can be set in a [workflow profile](https://snakemake.readthedocs.io/en/stable/executing/cli.html#profiles)
-in `profiles/` (see [`profiles/README.md`](profiles/README.md)) and passed with `--workflow-profile`.
+in `profiles/` of the clone (see [`profiles/README.md`](profiles/README.md)) and passed with
+`--workflow-profile /path/to/PARTRIDGE/snakemake/profiles/<name>`.
 
 ## Output
 
