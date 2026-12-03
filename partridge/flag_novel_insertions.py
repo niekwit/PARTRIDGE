@@ -98,7 +98,9 @@ possible_novel_insertion is TRUE when every evaluated rule passes;
 Output
 ------
 The audit table with extra columns, written as .xlsx or tab-separated text
-depending on the --output extension.
+depending on the --output extension. An .xlsx file has the table on sheet
+"insertions" and, on sheet "rules", an explanation of each rule with the
+parameter values used in the run, their defaults and whether they changed.
 
 Dependencies beyond this repo's usual environment: the BLAT binary
 (bioconda::blat) on PATH or given with --blat. Standalone BLAT without an
@@ -120,6 +122,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 import pandas as pd
+from openpyxl.styles import Alignment
 import pysam
 
 logger = logging.getLogger("flag_novel_insertions")
@@ -272,6 +275,7 @@ def parse_args():
     args = p.parse_args()
     if len(args.bam) != len(args.sample):
         p.error("--bam and --sample need the same number of values")
+    args.defaults = {k: p.get_default(k) for k in vars(args)}
     return args
 
 
@@ -684,6 +688,127 @@ def snap_to_repeats(pair, repeats, max_dist, min_inward=50):
     )
 
 
+# (rule, output column, what the rule checks, [(parameter, meaning), ...]);
+# "{...}" placeholders are filled with the values used in the run.
+RULES = [
+    (
+        "1",
+        "rule1_ltr_coverage",
+        "LTR coverage: at least one concordant soft clip longer than "
+        "{min_ltr_len} bp on both the right and the left side of the site.",
+        [("min_ltr_len", "minimum LTR clip length, bp (exclusive)")],
+    ),
+    (
+        "2",
+        "rule2_not_repetitive",
+        "Not in a repeat: no RepeatMasker element whose name, class or family "
+        "matches '{repeat_pattern}' overlaps the TSD extended by {repeat_flank} "
+        "bp on each side. Insertions into other repeats pass; all overlapping "
+        "repeats are listed in 'overlapping_repeats', the ones that fail the "
+        "rule in 'blocking_repeats'. Empty when no RepeatMasker file is given.",
+        [
+            ("repeat_pattern", "regex on repeat name/class/family ('.' = any)"),
+            ("repeat_flank", "bp added to each side of the TSD"),
+            ("rmsk", "RepeatMasker annotation"),
+        ],
+    ),
+    (
+        "3",
+        "rule3_concordant_ltr_start",
+        "Concordant LTR start: every clip near the site starts the LTR at the "
+        "same place. A clip whose junction is d bp from the breakpoint is "
+        "concordant if |d| <= {max_shift} and, after correcting for d, its "
+        "first bases match the consensus (<= 10% mismatches over up to 20 bp).",
+        [("max_shift", "largest junction shift of a concordant clip, bp")],
+    ),
+    (
+        "4",
+        "rule4_tsd",
+        "Target site duplication: the right breakpoint lies inside or past the "
+        "left one, and the duplicated stretch is {min_tsd}-{max_tsd} bp. A "
+        "base at the LTR terminus that matches the genome is absorbed into "
+        "the alignment, so the TSD can be 1-2 bp longer than the true one.",
+        [
+            ("min_tsd", "shortest TSD, bp (inclusive)"),
+            ("max_tsd", "longest TSD, bp (inclusive)"),
+        ],
+    ),
+    (
+        "5",
+        "rule5_source_ltr_pair",
+        "Source LTR pair: the right-clip consensus followed by the left-clip "
+        "consensus (each cut to {max_query_side} bp next to the junction) is "
+        "aligned to the genome with BLAT. Hits with identity > {min_identity}% "
+        "covering >= {min_query_cov} of the query and spanning <= "
+        "{max_hit_span} bp qualify; hits within {score_tolerance} of the best "
+        "score are best hits. A best hit with another qualifying hit on the "
+        "same chromosome and strand {pair_min}-{pair_max} bp away is a "
+        "candidate source (both LTRs of one element). Source edges are moved "
+        "to RepeatMasker edges within {snap_max} bp.",
+        [
+            ("max_query_side", "bp of each clip consensus in the query (0: all)"),
+            ("min_identity", "minimum BLAT identity, % (exclusive)"),
+            ("min_query_cov", "minimum fraction of the query covered"),
+            ("max_hit_span", "largest genome span of a hit, bp (0: no limit)"),
+            ("score_tolerance", "fraction of the best score for best hits"),
+            ("pair_min", "minimum distance between the two LTR hits, bp"),
+            ("pair_max", "maximum distance between the two LTR hits, bp"),
+            ("snap_max", "snap source edges to RepeatMasker within N bp (0: off)"),
+            ("blat_args", "extra BLAT arguments"),
+            ("blat_db", "BLAT database (empty: the reference FASTA)"),
+        ],
+    ),
+    (
+        "all",
+        "possible_novel_insertion",
+        "TRUE when every evaluated rule passes; 'failed_rules' and "
+        "'rules_not_evaluated' say why it is not. Clips are soft clips of at "
+        "least {min_clip_len} bp whose junction lies within {window} bp of "
+        "first_bp. Sites whose 'mouse' matches no sample (e.g. 'multi') are "
+        "not evaluated and never flagged.",
+        [
+            ("window", "bp around first_bp searched for clips"),
+            ("min_clip_len", "shortest soft clip counted, bp"),
+        ],
+    ),
+]
+
+
+def rules_table(args):
+    """
+    Explanation of the rules with the parameter values used in this run.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed arguments, with the parser defaults in ``args.defaults``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per rule parameter; the rule text is on the first row of
+        each rule.
+    """
+    values = {k: v for k, v in vars(args).items() if k != "defaults"}
+    rows = []
+    for rule, column, text, params in RULES:
+        for i, (dest, meaning) in enumerate(params):
+            value, default = values[dest], args.defaults[dest]
+            rows.append(
+                {
+                    "rule": rule if i == 0 else "",
+                    "column": column if i == 0 else "",
+                    "description": text.format(**values) if i == 0 else "",
+                    "parameter": "--" + dest.replace("_", "-"),
+                    "meaning": meaning,
+                    "value": "" if value is None else str(value),
+                    "default": "" if default is None else str(default),
+                    "changed": value != default,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def main():
     args = parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -832,17 +957,26 @@ def main():
     for col in ("evaluated", "possible_novel_insertion"):
         out[col] = out[col].fillna(False).astype(bool)
     if args.output.endswith(".xlsx"):
+        rules = rules_table(args)
         with pd.ExcelWriter(args.output, engine="openpyxl") as xl:
-            out.to_excel(xl, index=False)
+            out.to_excel(xl, sheet_name="insertions", index=False)
+            rules.to_excel(xl, sheet_name="rules", index=False)
             # Cells are already Excel booleans, but without a number format
             # some viewers (e.g. LibreOffice) show them as 1/0.
-            ws = xl.sheets["Sheet1"]
-            for i, col in enumerate(out.columns, start=1):
-                if pd.api.types.is_bool_dtype(out[col]):
-                    for (cell,) in ws.iter_rows(
-                        min_row=2, min_col=i, max_col=i, max_row=len(out) + 1
-                    ):
-                        cell.number_format = '"TRUE";"TRUE";"FALSE"'
+            for name, df in (("insertions", out), ("rules", rules)):
+                ws = xl.sheets[name]
+                for i, col in enumerate(df.columns, start=1):
+                    if pd.api.types.is_bool_dtype(df[col]):
+                        for (cell,) in ws.iter_rows(
+                            min_row=2, min_col=i, max_col=i, max_row=len(df) + 1
+                        ):
+                            cell.number_format = '"TRUE";"TRUE";"FALSE"'
+            ws = xl.sheets["rules"]
+            widths = {"A": 6, "B": 28, "C": 80, "D": 20, "E": 50, "F": 30, "G": 20}
+            for letter, width in widths.items():
+                ws.column_dimensions[letter].width = width
+            for (cell,) in ws.iter_rows(min_row=2, min_col=3, max_col=3):
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
     else:
         out.to_csv(args.output, sep="\t", index=False)
     logger.info(
