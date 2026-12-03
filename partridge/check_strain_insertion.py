@@ -233,7 +233,16 @@ def build_minimap2_index(query_fasta_path, minimap2_bin, preset, threads):
     logger.info("Building minimap2 index (-x %s) for %s ...", preset, query_fasta_path)
     try:
         subprocess.run(
-            [minimap2_bin, "-x", preset, "-t", str(threads), "-d", index_path, query_fasta_path],
+            [
+                minimap2_bin,
+                "-x",
+                preset,
+                "-t",
+                str(threads),
+                "-d",
+                index_path,
+                query_fasta_path,
+            ],
             capture_output=True,
             text=True,
             check=True,
@@ -277,7 +286,9 @@ def locate_orthologous_windows_batch(
             tmp.write(f">{rec.key}\n{rec.ref_window_seq}\n")
         tmp_path = tmp.name
 
-    logger.info("Running one batched minimap2 query for %d breakpoint(s)...", len(records))
+    logger.info(
+        "Running one batched minimap2 query for %d breakpoint(s)...", len(records)
+    )
     try:
         try:
             result = subprocess.run(
@@ -329,10 +340,17 @@ def locate_orthologous_windows_batch(
         hits[key] = (seq, tname, tstart, tend, strand, hit_span_diff)
         logger.debug(
             "%s: orthologous window %s:%d-%d(%s), span diff %+d",
-            key, tname, tstart, tend, strand, hit_span_diff,
+            key,
+            tname,
+            tstart,
+            tend,
+            strand,
+            hit_span_diff,
         )
     logger.info(
-        "%d/%d breakpoint(s) had a minimap2 hit in the query genome", len(hits), len(records)
+        "%d/%d breakpoint(s) had a minimap2 hit in the query genome",
+        len(hits),
+        len(records),
     )
     return hits
 
@@ -550,7 +568,9 @@ def main():
     minimap2_index = None
     if not args.same_scaffold:
         minimap2_index = build_minimap2_index(
-            query_fasta_resolved_path, args.minimap2_bin, args.minimap2_preset,
+            query_fasta_resolved_path,
+            args.minimap2_bin,
+            args.minimap2_preset,
             args.minimap2_threads,
         )
 
@@ -578,7 +598,11 @@ def main():
                 pending.append(
                     PendingRecord(key, sample, bp, ref_window_seq, ref_start, ref_end)
                 )
-        logger.info("%d breakpoint(s) to check across %d sample(s)", len(pending), len(evidence_files))
+        logger.info(
+            "%d breakpoint(s) to check across %d sample(s)",
+            len(pending),
+            len(evidence_files),
+        )
 
         # Pass 2: locate every orthologous window in one batched minimap2
         # call against the pre-built index (skipped entirely for
@@ -586,8 +610,12 @@ def main():
         batch_hits = {}
         if not args.same_scaffold:
             batch_hits = locate_orthologous_windows_batch(
-                pending, minimap2_index, query_fasta,
-                args.minimap2_bin, args.minimap2_preset, args.minimap2_threads,
+                pending,
+                minimap2_index,
+                query_fasta,
+                args.minimap2_bin,
+                args.minimap2_preset,
+                args.minimap2_threads,
             )
 
         # Pass 3: align clips against both windows and classify each breakpoint.
@@ -710,7 +738,10 @@ def main():
     pd.DataFrame(rows).to_csv(args.output, sep="\t", index=False)
     logger.info(
         "Wrote %d breakpoint(s) from %d sample(s) to %s and %s",
-        len(rows), len(evidence_files), args.output, windows_out_path,
+        len(rows),
+        len(evidence_files),
+        args.output,
+        windows_out_path,
     )
 
 

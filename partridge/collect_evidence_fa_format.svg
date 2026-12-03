@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 820" font-family="ui-sans-serif, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="mateGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2a78d6"/>
+      <stop offset="100%" stop-color="#eb6834"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1160" height="820" fill="#fcfcfb"/>
+
+  <!-- Title -->
+  <text x="580" y="36" text-anchor="middle" font-size="22" font-weight="700" fill="#0b0b0b">collect_evidence.py &#8212; the breakpoint evidence .fa format</text>
+  <text x="580" y="56" text-anchor="middle" font-size="12.5" fill="#52514e">how RIGHT_CLIP / LEFT_CLIP / LEFT_MATE / RIGHT_MATE relate to a candidate insertion on the chromosome</text>
+
+  <text x="40" y="92" font-size="11.5" font-weight="700" letter-spacing="0.08em" fill="#898781">THE JUNCTION</text>
+
+  <!-- reference baseline -->
+  <line x1="80" y1="300" x2="1080" y2="300" stroke="#e1e0d9" stroke-width="2"/>
+
+  <!-- insertion band (collapsed LTR): exactly x=574-586 — the one span that
+       is provably blue-free, since RIGHT_CLIP's aligned segment always ends
+       at x=574 and LEFT_CLIP's always starts at x=586 (the fixed padding
+       point). This band doubles as the TSD marker; the clip rectangles
+       themselves (already orange) are left free to extend past its edges
+       into plain background — they don't need a band behind them to read
+       as insertion sequence. -->
+  <rect x="574" y="100" width="12" height="445" fill="#fbeee6" stroke="#f4c3a8" stroke-width="1.5"/>
+
+  <!-- top label row: left flank / insertion (over the narrow band) / right flank -->
+  <text x="290" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#2a78d6">flanking genomic DNA</text>
+  <text x="290" y="133" text-anchor="middle" font-size="11" fill="#52514e">matches the reference</text>
+  <text x="580" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#eb6834">novel IAP / LTR insertion</text>
+  <text x="580" y="133" text-anchor="middle" font-size="11" fill="#52514e">absent from reference &#8212; ~2&#8211;8&#160;kb, compressed to this line</text>
+  <text x="870" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#2a78d6">flanking genomic DNA</text>
+  <text x="870" y="133" text-anchor="middle" font-size="11" fill="#52514e">matches the reference</text>
+
+  <!-- RIGHT_CLIP cluster: the read's aligned part (thin, faint blue — context
+       only, NOT in the file) up to x=574, then the clip tail (solid orange —
+       this IS what RIGHT_CLIP stores) staircasing past it -->
+  <g>
+    <rect x="170" y="158" width="404" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+    <rect x="574" y="155" width="12" height="12" fill="#eb6834"/>
+
+    <rect x="150" y="180" width="424" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+    <rect x="574" y="177" width="20" height="12" fill="#eb6834"/>
+
+    <rect x="190" y="202" width="384" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+    <rect x="574" y="199" width="28" height="12" fill="#eb6834"/>
+
+    <rect x="130" y="224" width="444" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+    <rect x="574" y="221" width="38" height="12" fill="#eb6834"/>
+
+    <rect x="205" y="246" width="369" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+    <rect x="574" y="243" width="50" height="12" rx="0 5 5 0" fill="#eb6834"/>
+  </g>
+  <path d="M574,259 L624,259" stroke="#eb6834" stroke-width="1.6" fill="none"/>
+  <path d="M574,255 L574,259 M624,255 L624,259" stroke="#eb6834" stroke-width="1.6"/>
+  <path d="M599,263 L599,278 L290,278 L290,286" stroke="#eb6834" stroke-width="1" fill="none" opacity="0.5"/>
+  <text x="290" y="304" text-anchor="middle" font-size="12.5" font-weight="700" fill="#2a78d6">RIGHT_CLIP</text>
+  <text x="290" y="319" text-anchor="middle" font-size="10.5" fill="#52514e">the clip only &#8212; sorted shortest &#8594; longest</text>
+  <text x="377" y="148" text-anchor="middle" font-size="10" fill="#2a78d6" opacity="0.7">rest of the read &#8212; aligned to reference, not stored</text>
+
+  <!-- LEFT_CLIP cluster: clip head (orange, solid — stored) before x=586,
+       rest of the read (thin, faint blue — context only) after -->
+  <g>
+    <rect x="562" y="155" width="12" height="12" fill="#eb6834"/>
+    <rect x="586" y="158" width="404" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+
+    <rect x="566" y="177" width="20" height="12" fill="#eb6834"/>
+    <rect x="586" y="180" width="424" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+
+    <rect x="558" y="199" width="28" height="12" fill="#eb6834"/>
+    <rect x="586" y="202" width="384" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+
+    <rect x="548" y="221" width="38" height="12" rx="5 0 0 5" fill="#eb6834"/>
+    <rect x="586" y="224" width="444" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+
+    <rect x="536" y="243" width="50" height="12" rx="5 0 0 5" fill="#eb6834"/>
+    <rect x="586" y="246" width="369" height="6" rx="3" fill="#2a78d6" opacity="0.35"/>
+  </g>
+  <path d="M536,259 L586,259" stroke="#eb6834" stroke-width="1.6" fill="none"/>
+  <path d="M536,255 L536,259 M586,255 L586,259" stroke="#eb6834" stroke-width="1.6"/>
+  <path d="M561,263 L561,278 L870,278 L870,286" stroke="#eb6834" stroke-width="1" fill="none" opacity="0.5"/>
+  <text x="870" y="304" text-anchor="middle" font-size="12.5" font-weight="700" fill="#eb6834">LEFT_CLIP</text>
+  <text x="870" y="319" text-anchor="middle" font-size="10.5" fill="#52514e">the clip only &#8212; right-padded to align junctions</text>
+  <text x="783" y="148" text-anchor="middle" font-size="10" fill="#2a78d6" opacity="0.7">rest of the read &#8212; aligned to reference, not stored</text>
+
+  <!-- TSD label, right under the clusters it annotates -->
+  <text x="580" y="312" text-anchor="middle" font-size="11" fill="#52514e" font-family="ui-monospace, Menlo, Consolas, monospace">chr6:136776527</text>
+  <text x="580" y="326" text-anchor="middle" font-size="10" fill="#898781">both junctions, a few bp apart (the TSD)</text>
+
+  <!-- mate row: RIGHT_MATE stacked above LEFT_MATE, well clear of each other -->
+  <text x="580" y="360" text-anchor="middle" font-size="11" fill="#898781" font-style="italic">paired mates &#183; full read stored, unclipped</text>
+
+  <line x1="560" y1="259" x2="565" y2="378" stroke="#2a78d6" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
+  <rect x="490" y="378" width="150" height="13" rx="6" fill="url(#mateGrad)" opacity="0.55"/>
+  <rect x="505" y="396" width="120" height="13" rx="6" fill="url(#mateGrad)" opacity="0.55"/>
+  <text x="565" y="424" text-anchor="middle" font-size="11.5" font-weight="700" fill="#52514e">RIGHT_MATE</text>
+
+  <line x1="640" y1="259" x2="635" y2="442" stroke="#eb6834" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
+  <rect x="560" y="442" width="150" height="13" rx="6" fill="url(#mateGrad)" opacity="0.55"/>
+  <rect x="575" y="460" width="120" height="13" rx="6" fill="url(#mateGrad)" opacity="0.55"/>
+  <text x="635" y="488" text-anchor="middle" font-size="11.5" font-weight="700" fill="#52514e">LEFT_MATE</text>
+
+  <text x="580" y="510" text-anchor="middle" font-size="10" fill="#898781">composition not shown &#8212; may sit anywhere in the (collapsed) insertion</text>
+
+  <text x="580" y="534" text-anchor="middle" font-size="10.5" fill="#898781" font-family="ui-monospace, Menlo, Consolas, monospace">af.fetch(seqname, pos&#8722;1, pos+7)</text>
+
+  <!-- ============ LEGEND ============ -->
+  <text x="40" y="565" font-size="11.5" font-weight="700" letter-spacing="0.08em" fill="#898781">LEGEND</text>
+
+  <g>
+    <rect x="40" y="575" width="340" height="98" rx="8" fill="#eaf1fb" stroke="#2a78d6" stroke-width="1.4"/>
+    <rect x="40" y="575" width="6" height="98" fill="#2a78d6"/>
+    <text x="58" y="599" font-size="13.5" font-weight="700" fill="#0b0b0b">Matches the reference</text>
+    <text x="58" y="619" font-size="11" fill="#52514e">The "aligned" part of a read &#8212;</text>
+    <text x="58" y="634" font-size="11" fill="#52514e">shown here for context only.</text>
+    <text x="58" y="649" font-size="11" fill="#52514e">Never written to the fasta</text>
+    <text x="58" y="664" font-size="11" fill="#52514e">file at all.</text>
+
+    <rect x="410" y="575" width="340" height="98" rx="8" fill="#fbeee6" stroke="#eb6834" stroke-width="1.4"/>
+    <rect x="410" y="575" width="6" height="98" fill="#eb6834"/>
+    <text x="428" y="599" font-size="13.5" font-weight="700" fill="#0b0b0b">Doesn't match the reference</text>
+    <text x="428" y="619" font-size="11" fill="#52514e">LTR / insertion sequence &#8212;</text>
+    <text x="428" y="634" font-size="11" fill="#52514e">exactly what RIGHT_CLIP /</text>
+    <text x="428" y="649" font-size="11" fill="#52514e">LEFT_CLIP store: the clipped</text>
+    <text x="428" y="664" font-size="11" fill="#52514e">fragment, nothing else.</text>
+
+    <rect x="780" y="575" width="340" height="98" rx="8" fill="#f1efe6" stroke="#8a7a4a" stroke-width="1.4"/>
+    <rect x="780" y="575" width="6" height="98" fill="#8a7a4a"/>
+    <text x="798" y="599" font-size="13.5" font-weight="700" fill="#0b0b0b">Paired mates</text>
+    <text x="798" y="619" font-size="11" fill="#52514e">LEFT_MATE / RIGHT_MATE: the</text>
+    <text x="798" y="634" font-size="11" fill="#52514e">full, unclipped sequence of</text>
+    <text x="798" y="649" font-size="11" fill="#52514e">each clipped read's pair &#8212;</text>
+    <text x="798" y="664" font-size="11" fill="#52514e">independent confirming context.</text>
+  </g>
+
+  <text x="580" y="705" text-anchor="middle" font-size="10.5" fill="#898781">Header format: @seqname:pos&#8211;(pos+6) (strand) &#8212; one block per candidate breakpoint</text>
+  <text x="580" y="800" text-anchor="middle" font-size="10.5" fill="#898781">partridge/collect_evidence.py</text>
+</svg>

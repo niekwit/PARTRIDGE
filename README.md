@@ -99,18 +99,20 @@ There are plenty of tutorials on the internet indicating how to do this and you 
 
 ## Step 2: Extract insertions
 ```{bash}
-python partridge/isa_hmmer2.py [bam] [output] [threads]
+python partridge/isa_hmmer2.py --bam [bam] --outdir [outdir] --threads [threads]
 ```
 Requirements (install with pip):
 * see [env.txt](env.txt), use python [venv](https://docs.python.org/3/library/venv.html) to build your environment. I recommend python3.13, although 3.10+ is expected to work.
 * HMMER, install from http://hmmer.org
-* iap.hmm file, the path is set in the script on line 491. the model has to be "pressed" using hmmpress prior to usage `hmpress iap.hmm`
+* iap.hmm file, path set via `--hmm` (defaults to `resources/iap.hmm`). The model has to be "pressed" using hmmpress prior to usage `hmmpress iap.hmm`
 
 Parameter | Description
 --- | ---
-bam | path to bam file of an experiment, aligned, clipped and sorted by coordinate
-output | path to output file of an experiment, tsv file
-threads | number of threads to use, I recommend 6 for best performance
+--bam | path to bam file of an experiment, aligned, clipped and sorted by coordinate
+--outdir | path to output directory. The output tsv file is named `<bam-basename>.isa.tsv` inside it (filename/extension are fixed, not configurable, so downstream scripts can always find them); created if it does not exist
+--threads | number of threads to use, I recommend 6 for best performance
+--hmm | path to the hmm file, optional, defaults to `resources/iap.hmm`
+--chunksize | number of records merged per multiprocessing chunk, optional, defaults to 100
 
 ## Step 3: Collect insertions
 
@@ -202,10 +204,10 @@ Using the file "test.bam" in the folder "test_data"
 ## Step 2
 run on a single core
 ```
-python partridge/isa_hmmer2.py test_data/test.bam test_data/test_step2.isa.tsv 1
+python partridge/isa_hmmer2.py --bam test_data/test.bam --outdir test_data --threads 1
 ```
 
-this will generate a file test_step2.isa.tsv with a list of chimeric reads with evidence of an IAP insertion. The estimated run time is less than 1 second on an average laptop.
+this will generate a file test_data/test.isa.tsv with a list of chimeric reads with evidence of an IAP insertion. The estimated run time is less than 1 second on an average laptop.
 
 ## Step 3
 run 03_collect_insertions.Rmd in Rstudio. This will generate several files such as isa.audit.xlsx and isa_hmmer2_out.xlsx in test_data.

@@ -68,7 +68,7 @@ if (file.exists("../test_data/01_raw_breakpoints.rds")) {
   for (f in list.files("../test_data", pattern="\\.isa\\.tsv$", full.names=T)) {
     print(f)
     d.file <- novel_sites(f)
-    d.file$Expt.ID <- gsub("_step2\\.isa\\.tsv$","",basename(f)) #adjust this to your naming convention
+    d.file$Expt.ID <- gsub("\\.isa\\.tsv$","",basename(f)) #isa_hmmer2.py always outputs "<bam-basename>.isa.tsv"
     d <- rbind(d, d.file)
   }
   saveRDS(d,"../test_data/01_raw_breakpoints.rds")
