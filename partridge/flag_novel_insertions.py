@@ -832,7 +832,17 @@ def main():
     for col in ("evaluated", "possible_novel_insertion"):
         out[col] = out[col].fillna(False).astype(bool)
     if args.output.endswith(".xlsx"):
-        out.to_excel(args.output, index=False)
+        with pd.ExcelWriter(args.output, engine="openpyxl") as xl:
+            out.to_excel(xl, index=False)
+            # Cells are already Excel booleans, but without a number format
+            # some viewers (e.g. LibreOffice) show them as 1/0.
+            ws = xl.sheets["Sheet1"]
+            for i, col in enumerate(out.columns, start=1):
+                if pd.api.types.is_bool_dtype(out[col]):
+                    for (cell,) in ws.iter_rows(
+                        min_row=2, min_col=i, max_col=i, max_row=len(out) + 1
+                    ):
+                        cell.number_format = '"TRUE";"TRUE";"FALSE"'
     else:
         out.to_csv(args.output, sep="\t", index=False)
     logger.info(
