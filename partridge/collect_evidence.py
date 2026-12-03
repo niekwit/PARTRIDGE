@@ -18,8 +18,9 @@ Method
 For each site ("name" = "seqname:first_bp", and "strand"):
 
 1. Clipped reads. Fetch all reads overlapping first_bp .. first_bp + 7
-   (1-based). The site is assumed to span first_bp .. first_bp + 6, i.e. a
-   6 bp target-site duplication; the real TSD length is not used. Keep reads
+   (1-based). This also catches the reads at the far junction of a TSD
+   longer than 6 bp: they are aligned to the left of that junction, so they
+   run back through the window. Keep reads
    that are soft-clipped on exactly one side (reads clipped on both sides or
    not at all are skipped):
    - left-clipped reads: the clipped bases (before the alignment start) go to
@@ -60,8 +61,12 @@ of the audit table:
     ...
 
 - Header line "@seqname:start-end (strand)": start = first_bp from the audit
-  table, end = start + 6 (assumed TSD, see above), strand = orientation of
-  the inserted element.
+  table (check_strain_insertion.py uses seqname:start as the site name),
+  end = the most frequent right-clip junction (last aligned base before the
+  clip, 1-based) at or after first_bp, i.e. the end of the target-site
+  duplication, as "right_breakpoint" in flag_novel_insertions.py; start + 6
+  when the site has no right clips. strand = orientation of the inserted
+  element.
 - ">RIGHT_CLIP": one clipped sequence per line, shortest first. The first
   base of each line is the first base after the junction, so the lines are
   aligned at their left end.
@@ -80,6 +85,7 @@ lines.
 import argparse
 import gzip
 import os
+from collections import Counter
 
 import pandas as pd
 from pysam import AlignmentFile, CSOFT_CLIP
@@ -127,6 +133,7 @@ class Breakpoint:
         self.strand = strand
         self.left_clip = []
         self.right_clip = []
+        self.right_junctions = Counter()
         self.left_mates = set()
         self.right_mates = set()
         self.covered_fwd = set()
@@ -137,8 +144,9 @@ class Breakpoint:
     def add_left_clip(self, seq, name):
         self.left_clip.append(seq)
 
-    def add_right_clip(self, seq, name):
+    def add_right_clip(self, seq, name, junction):
         self.right_clip.append(seq)
+        self.right_junctions[junction] += 1
 
     def cleanup(self):
         # make sure alrady used mates are not used again.
@@ -148,6 +156,13 @@ class Breakpoint:
         self.covered_rev = None  # remove
         self.left_clip = sorted(self.left_clip, key=lambda x: len(x))
         self.right_clip = sorted(self.right_clip, key=lambda x: len(x))
+        # end of the TSD: the most frequent right-clip junction at or after
+        # the site's first junction (pos2 stays first_bp + 6 without one)
+        ends = Counter(
+            {j: n for j, n in self.right_junctions.items() if j >= self.pos1}
+        )
+        if ends:
+            self.pos2 = ends.most_common(1)[0][0]
 
     def __str__(self):
         return f"{self.seqname}:{self.pos1}-{self.pos2} ({self.strand})"
@@ -160,7 +175,6 @@ with AlignmentFile(PATH_TO_BAM, mode="rb") as af:
         pos = int(pos)
         print(f"Processing {seqname}:{pos}")
         bp = Breakpoint(seqname, pos, pos + 6, strand)
-        print(str(bp))
         for r in af.fetch(seqname, pos - 1, pos + 7):
             # unmapped reads placed at their mate's position have no CIGAR
             if r.is_unmapped or r.query_sequence is None:
@@ -196,8 +210,11 @@ with AlignmentFile(PATH_TO_BAM, mode="rb") as af:
                 if r.is_reverse:
                     bp.left_mates.add(r.query_name)
             if rclip:
+                # r.reference_end: last aligned base before the clip, 1-based
                 bp.add_right_clip(
-                    r.query_sequence[(len(r.query_sequence) - rclip) :], r.query_name
+                    r.query_sequence[(len(r.query_sequence) - rclip) :],
+                    r.query_name,
+                    r.reference_end,
                 )
                 if r.is_forward:
                     bp.right_mates.add(r.query_name)
@@ -208,6 +225,7 @@ with AlignmentFile(PATH_TO_BAM, mode="rb") as af:
             else:
                 bp.covered_rev.add(r.query_name)
         bp.cleanup()
+        print(str(bp))
         bps.append(bp)
         print(
             f"missing {len(bp.left_mates)} left-mates and {len(bp.right_mates)} right-mates"
