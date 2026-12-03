@@ -79,3 +79,65 @@ rule collect_evidence:
         "--bam {input.bam} "
         "--sample {wildcards.sample} "
         "--output {output} > {log} 2>&1"
+
+
+rule samtools_faidx:
+    input:
+        genome_resources.fasta,
+    output:
+        f"{genome_resources.fasta}.fai",
+    log:
+        "logs/samtools_faidx.log",
+    params:
+        extra="",
+    wrapper:
+        "v9.4.2/bio/samtools/faidx"
+
+
+# BLAT database: a .2bit file is much faster to load than the FASTA
+rule fa_to_twobit:
+    input:
+        genome_resources.fasta,
+    output:
+        genome_resources.twobit,
+    log:
+        "logs/fa_to_twobit.log",
+    conda:
+        "../envs/fatotwobit.yaml"
+    shell:
+        "faToTwoBit {input} {output} > {log} 2>&1"
+
+
+# Applies the manual validation rules (PARTRIDGE step 5, rules 1-5) to every
+# somatic site in the audit table and flags sites that pass all of them as
+# possible novel insertions. No site is removed; germline ("multi") sites are
+# kept but not evaluated. The flag is a pre-screen for manual validation, not
+# a replacement for it.
+rule flag_novel_insertions:
+    input:
+        audit="results/insertions/manual_review_audit_table.xlsx",
+        bams=expand("results/mapped/{sample}.bam", sample=SAMPLES),
+        bais=expand("results/mapped/{sample}.bam.bai", sample=SAMPLES),
+        fasta=genome_resources.fasta,
+        fai=f"{genome_resources.fasta}.fai",
+        twobit=genome_resources.twobit,
+        rmsk=genome_resources.repeat_mask_bed,
+    output:
+        "results/insertions/flagged_insertions.xlsx",
+    params:
+        samples=SAMPLES,
+        extra=config["flag_novel_insertions"]["extra"],
+    log:
+        "logs/partridge/flag_novel_insertions.log",
+    conda:
+        "../envs/flag_novel_insertions.yaml"
+    shell:
+        "python workflow/scripts/PARTRIDGE/partridge/flag_novel_insertions.py "
+        "--audit-xlsx {input.audit} "
+        "--bam {input.bams} "
+        "--sample {params.samples} "
+        "--genome {input.fasta} "
+        "--blat-db {input.twobit} "
+        "--rmsk {input.rmsk} "
+        "--output {output} "
+        "{params.extra} > {log} 2>&1"

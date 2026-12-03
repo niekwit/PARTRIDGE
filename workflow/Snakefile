@@ -64,3 +64,4 @@ rule all:
         "results/insertions/manual_review_audit_table.xlsx",
         "results/qc/ervk_enrichment_qc.csv",
         expand("results/evidence/{sample}.evidence.fa.gz", sample=SAMPLES),
+        "results/insertions/flagged_insertions.xlsx",

@@ -1,16 +1,15 @@
 # Downloads the UCSC rmsk table (goldenPath database dump -- the same table
 # hgTables serves under Track: RepeatMasker) and converts it to a plain BED
-# file (chrom, start, end, repName, ., strand, repClass, repFamily) with only
-# the ERVK family (rmsk column 13), which includes the IAP elements. The "chr"
-# prefix is stripped (chrM -> MT) and only standard chromosomes are kept, to
-# match the Ensembl-style contigs of the BAM files.
-rule prepare_ervk_bed:
+# file (chrom, start, end, repName/repClass, ., strand, repClass, repFamily).
+# The "chr" prefix is stripped (chrM -> MT) and only standard chromosomes are
+# kept, to match the Ensembl-style contigs of the BAM files.
+rule prepare_repeat_mask:
     output:
-        genome_resources.ervk_bed,
+        genome_resources.repeat_mask_bed,
     params:
         url=genome_resources.repeat_mask_url,
     log:
-        "logs/prepare_ervk_bed.log",
+        "logs/prepare_repeat_mask.log",
     conda:
         "../envs/get_genome.yaml"
     threads: 1
@@ -20,10 +19,23 @@ rule prepare_ervk_bed:
         "awk -F'\\t' -v OFS='\\t' "
         '\'{{sub(/^chr/, "", $6); if ($6 == "M") $6 = "MT"; '
         "if ($6 !~ /^([0-9]+|X|Y|MT)$/) next; "
-        'if ($13 != "ERVK") next; '
-        'print $6, $7, $8, $11, ".", $10, $12, $13}}\' '
+        'print $6, $7, $8, $11 "/" $12, ".", $10, $12, $13}}\' '
         "> {output} 2>> {log} ;"
         "rm -f {output}.gz"
+
+
+# Only the ERVK family (repFamily, BED column 8), which includes the IAP
+# elements
+rule prepare_ervk_bed:
+    input:
+        genome_resources.repeat_mask_bed,
+    output:
+        genome_resources.ervk_bed,
+    log:
+        "logs/prepare_ervk_bed.log",
+    threads: 1
+    shell:
+        "awk -F'\\t' -v OFS='\\t' '$8 == \"ERVK\"' {input} > {output} 2> {log}"
 
 
 # Fraction of all reads that are non-clipped, low-mismatch hits on a known

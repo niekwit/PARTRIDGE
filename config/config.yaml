@@ -3,10 +3,18 @@ ensembl_genome_build: 115
 
 trim_galore_args: "--illumina -q 20"
 
-bwa_mem2_args: "-c 1000000 -L 100"
+# extra bwa-mem2 mem arguments; keep -Y (soft-clipped supplementary alignments),
+# without it insertion junctions on supplementary alignments are lost.
+# The original PARTRIDGE analysis used "-Y" only.
+bwa_mem2_args: "-Y"
 
 hmmer2_args:
   chunk_size: 100
+
+flag_novel_insertions:
+  # extra arguments for flag_novel_insertions.py to change the rule thresholds,
+  # e.g. "--min-ltr-len 20 --min-tsd 3 --max-tsd 29 --min-identity 93"
+  extra: ""
 
 ervk_qc:
   max_mismatches: 2 # maximum edit distance (NM tag) for a read to count as fully matching the reference

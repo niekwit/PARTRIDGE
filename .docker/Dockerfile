@@ -1,6 +1,6 @@
 FROM condaforge/miniforge3:latest
 LABEL io.github.snakemake.containerized="true"
-LABEL io.github.snakemake.conda_env_hash="83c69967d40fa7a6afa004f7d66ef2535dbff17c7b726f546e54cf3686c24850"
+LABEL io.github.snakemake.conda_env_hash="5dd33afb78981bb94066bd4bb816eaed0e705712ceba83053ab011b1c35b9d12"
 
 # Step 2: Retrieve conda environments
 
@@ -58,7 +58,7 @@ RUN mkdir -p /conda-envs/704e387e80962576d78414ca198a228c
 ADD https://github.com/snakemake/snakemake-wrappers/raw/v9.4.1/bio/bwa-mem2/mem/environment.yaml /conda-envs/704e387e80962576d78414ca198a228c/environment.yaml
 
 # Conda environment:
-#   source: https://github.com/snakemake/snakemake-wrappers/raw/v9.4.2/bio/samtools/stats/environment.yaml
+#   source: https://github.com/snakemake/snakemake-wrappers/raw/v9.4.2/bio/samtools/faidx/environment.yaml
 #   prefix: /conda-envs/3bd7256db9da7df034ff60e200fe0d4d
 #   channels:
 #     - conda-forge
@@ -68,7 +68,69 @@ ADD https://github.com/snakemake/snakemake-wrappers/raw/v9.4.1/bio/bwa-mem2/mem/
 #     - samtools =1.23.1
 #     - snakemake-wrapper-utils =0.8.0
 RUN mkdir -p /conda-envs/3bd7256db9da7df034ff60e200fe0d4d
-ADD https://github.com/snakemake/snakemake-wrappers/raw/v9.4.2/bio/samtools/stats/environment.yaml /conda-envs/3bd7256db9da7df034ff60e200fe0d4d/environment.yaml
+ADD https://github.com/snakemake/snakemake-wrappers/raw/v9.4.2/bio/samtools/faidx/environment.yaml /conda-envs/3bd7256db9da7df034ff60e200fe0d4d/environment.yaml
+
+# Conda environment:
+#   source: https://github.com/snakemake/snakemake-wrappers/raw/v9.4.2/bio/samtools/index/environment.yaml
+#   prefix: /conda-envs/6a33e5d715fb58fd651e8abb3fe10f50
+#   channels:
+#     - conda-forge
+#     - bioconda
+#     - nodefaults
+#   dependencies:
+#     - samtools =1.23.1
+RUN mkdir -p /conda-envs/6a33e5d715fb58fd651e8abb3fe10f50
+ADD https://github.com/snakemake/snakemake-wrappers/raw/v9.4.2/bio/samtools/index/environment.yaml /conda-envs/6a33e5d715fb58fd651e8abb3fe10f50/environment.yaml
+
+# Conda environment:
+#   source: workflow/envs/ervk_qc.yaml
+#   prefix: /conda-envs/a53d419a11a12141c3cf5c39443dce27
+#   name: ervk_qc
+#   channels:
+#     - conda-forge
+#     - bioconda
+#     - nodefaults
+#   dependencies:
+#     - python=3.11
+#     - pandas=2.2.3
+#     - matplotlib-base=3.10.0
+#     - seaborn=0.13.2
+#     - bioconda::pysam=0.23.0
+#     - bioconda::pybedtools=0.12.0
+#     - bioconda::pybigwig=0.3.24
+#     - bioconda::bedtools=2.31.1
+RUN mkdir -p /conda-envs/a53d419a11a12141c3cf5c39443dce27
+COPY workflow/envs/ervk_qc.yaml /conda-envs/a53d419a11a12141c3cf5c39443dce27/environment.yaml
+
+# Conda environment:
+#   source: workflow/envs/fatotwobit.yaml
+#   prefix: /conda-envs/1aa403066419f5f832b4c6fc0d1f29b9
+#   name: fatotwobit
+#   channels:
+#     - conda-forge
+#     - bioconda
+#     - nodefaults
+#   dependencies:
+#     - bioconda::ucsc-fatotwobit=482
+RUN mkdir -p /conda-envs/1aa403066419f5f832b4c6fc0d1f29b9
+COPY workflow/envs/fatotwobit.yaml /conda-envs/1aa403066419f5f832b4c6fc0d1f29b9/environment.yaml
+
+# Conda environment:
+#   source: workflow/envs/flag_novel_insertions.yaml
+#   prefix: /conda-envs/9af4cf540fdc6b3ffa1c036bee088da6
+#   name: flag_novel_insertions
+#   channels:
+#     - conda-forge
+#     - bioconda
+#     - nodefaults
+#   dependencies:
+#     - python
+#     - pandas=2.2.3
+#     - openpyxl=3.1.5
+#     - bioconda::pysam
+#     - bioconda::blat=36
+RUN mkdir -p /conda-envs/9af4cf540fdc6b3ffa1c036bee088da6
+COPY workflow/envs/flag_novel_insertions.yaml /conda-envs/9af4cf540fdc6b3ffa1c036bee088da6/environment.yaml
 
 # Conda environment:
 #   source: workflow/envs/get_genome.yaml
@@ -140,6 +202,10 @@ RUN conda env create --prefix /conda-envs/8d14bc08968a8a0c4ae533ed82f36e85 --fil
     conda env create --prefix /conda-envs/d644a06128ee144c2c0f210018caa0b9 --file /conda-envs/d644a06128ee144c2c0f210018caa0b9/environment.yaml && \
     conda env create --prefix /conda-envs/704e387e80962576d78414ca198a228c --file /conda-envs/704e387e80962576d78414ca198a228c/environment.yaml && \
     conda env create --prefix /conda-envs/3bd7256db9da7df034ff60e200fe0d4d --file /conda-envs/3bd7256db9da7df034ff60e200fe0d4d/environment.yaml && \
+    conda env create --prefix /conda-envs/6a33e5d715fb58fd651e8abb3fe10f50 --file /conda-envs/6a33e5d715fb58fd651e8abb3fe10f50/environment.yaml && \
+    conda env create --prefix /conda-envs/a53d419a11a12141c3cf5c39443dce27 --file /conda-envs/a53d419a11a12141c3cf5c39443dce27/environment.yaml && \
+    conda env create --prefix /conda-envs/1aa403066419f5f832b4c6fc0d1f29b9 --file /conda-envs/1aa403066419f5f832b4c6fc0d1f29b9/environment.yaml && \
+    conda env create --prefix /conda-envs/9af4cf540fdc6b3ffa1c036bee088da6 --file /conda-envs/9af4cf540fdc6b3ffa1c036bee088da6/environment.yaml && \
     conda env create --prefix /conda-envs/68fc50fd41aeaa780499c43b4b87783e --file /conda-envs/68fc50fd41aeaa780499c43b4b87783e/environment.yaml && \
     conda env create --prefix /conda-envs/a88e2015b3fb7d52ef8d15c2d4f59b97 --file /conda-envs/a88e2015b3fb7d52ef8d15c2d4f59b97/environment.yaml && \
     conda env create --prefix /conda-envs/f25143b31d35300a2e0f8a6febf76392 --file /conda-envs/f25143b31d35300a2e0f8a6febf76392/environment.yaml && \

@@ -67,7 +67,12 @@ rule bwa_mem2_mem:
         "logs/bwa_mem2/{sample}.log",
     threads: 12
     params:
-        extra=r"-R '@RG\tID:{sample}\tSM:{sample}'",
+        # -Y (soft-clip supplementary alignments) is required: junction reads
+        # whose LTR part is longest align primarily to a reference IAP, so the
+        # insertion-site junction is a supplementary alignment, and with hard
+        # clipping its LTR bases are lost to isa_hmmer2.py
+        extra=r"-R '@RG\tID:{sample}\tSM:{sample}' "
+        + config.get("bwa_mem2_args", "-Y"),
         sort="samtools",  # Can be 'none', 'samtools', or 'picard'.
         sort_order="coordinate",  # Can be 'coordinate' (default) or 'queryname'.
         sort_extra="",  # Extra args for samtools/picard sorts.

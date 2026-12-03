@@ -11,4 +11,5 @@ snakemake --containerize > Dockerfile
 docker build -t niekwit/partridge-workflow:v0.1.0 .
 docker login
 docker push niekwit/partridge-workflow:v0.1.0
+
 ```
