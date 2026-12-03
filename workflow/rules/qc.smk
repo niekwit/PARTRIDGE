@@ -51,6 +51,7 @@ rule ervk_enrichment_qc:
         plot="results/qc/ervk_enrichment_qc.pdf",
         bw=expand("results/mapped/{sample}.fully_matched.bw", sample=SAMPLES),
     params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/ervk_enrichment_qc.py"),
         bam_dir=lambda wc, input: os.path.dirname(input["bams"][0]),
         max_mismatches=config["ervk_qc"]["max_mismatches"],
     log:
@@ -59,7 +60,7 @@ rule ervk_enrichment_qc:
     conda:
         "../envs/ervk_qc.yaml"
     shell:
-        "python workflow/scripts/PARTRIDGE/partridge/ervk_enrichment_qc.py "
+        "python {params.script} "
         "--bam-dir {params.bam_dir} "
         "--bed {input.bed} "
         "--max-mismatches {params.max_mismatches} "

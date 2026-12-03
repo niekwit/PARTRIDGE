@@ -1,5 +1,6 @@
 # import basic packages
 import datetime
+import os
 import subprocess
 
 import pandas as pd
@@ -16,6 +17,10 @@ def samples():
 
     return df["Expt.ID"].tolist()
 
+
+# The PARTRIDGE code (partridge/, scripts/) is in the repository root, one
+# level above the directory of the Snakefile
+PARTRIDGE_DIR = os.path.normpath(os.path.join(workflow.basedir, ".."))
 
 genome_resources = GenomeResources(config["genome"], config["ensembl_genome_build"])
 GENOME = genome_resources.genome

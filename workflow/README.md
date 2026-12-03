@@ -1,13 +1,201 @@
-# Using own fork of PARTRIDGE as submodule
+# PARTRIDGE Snakemake workflow
 
-Create the submodule:
+[![Snakemake](https://img.shields.io/badge/snakemake-≥8.25.5-brightgreen.svg)](https://snakemake.github.io)
+[![GitHub actions status](https://github.com/niekwit/PARTRIDGE/workflows/Tests/badge.svg?branch=main)](https://github.com/niekwit/PARTRIDGE/actions?query=branch%3Amain+workflow%3ATests)
+[![Docker Hub](https://img.shields.io/badge/docker-niekwit%2Fpartridge--workflow-blue?logo=docker)](https://hub.docker.com/repository/docker/niekwit/partridge-workflow/general)
 
-```console
-git submodule add https://github.com/niekwit/PARTRIDGE.git workflow/scripts/PARTRIDGE
+A Snakemake workflow that detects novel IAP (intracisternal A-particle) retrotransposon insertions in
+hybridisation-capture enriched, paired-end sequencing data. It wraps the bioinformatic steps 1-3 of
+[PARTRIDGE](https://github.com/jeremydeuel/PARTRIDGE) (Precise Analysis of retroTransposed
+replications of IAPs by deep genomic enrichment) by Jeremy Deuel.
+
+- [Workflow overview](#workflow-overview)
+- [Usage](#usage)
+  - [Set up the analysis directory](#set-up-the-analysis-directory)
+  - [Configuration](#configuration)
+  - [Run the workflow](#run-the-workflow)
+- [Output](#output)
+- [After the workflow: manual review](#after-the-workflow-manual-review)
+- [Authors](#authors)
+- [References](#references)
+
+## Workflow overview
+
+1. Download the reference genome from Ensembl (`wget`)
+2. Build the `bwa-mem2` index
+3. Quality control of raw reads (`FastQC`)
+4. Adapter and quality trimming (`Trim Galore`, Rust version)
+5. Alignment to the reference genome and coordinate sorting (`bwa-mem2`, `samtools`)
+6. Alignment statistics (`samtools stats`)
+7. QC report (`MultiQC`)
+8. ERVK enrichment QC: build an ERVK BED file from the UCSC RepeatMasker table and report the
+   fraction of reads that are clean, non-clipped hits on known ERVK elements (`ervk_enrichment_qc.py`)
+9. Press the IAP HMM (`hmmpress`)
+10. Extract chimeric reads with evidence of an IAP insertion per sample (`isa_hmmer2.py`, HMMER)
+11. Aggregate insertion sites across all samples, split them into somatic (one mouse) and germline
+    (more than one mouse) sites, and write plots and Excel tables (`collect_insertions.R`)
+12. Gather the clipped evidence sequences and paired mates of each somatic site per sample, for
+    manual review (`collect_evidence.py`)
+13. Check every somatic site against the manual validation rules (LTR coverage, repeats, concordant
+    LTR start, TSD, source LTR pair with BLAT) and flag possible novel insertions
+    (`flag_novel_insertions.py`)
+
+## Usage
+
+### Set up the analysis directory
+
+The workflow lives in the PARTRIDGE repository (`workflow/`) and calls the PARTRIDGE scripts
+(`partridge/`, `scripts/`) from the same repository. The easiest way to run it is to clone the
+repository as the analysis directory:
+
+```bash
+git clone https://github.com/niekwit/PARTRIDGE.git my_analysis
+cd my_analysis
 ```
 
-Update the submodule:
+The analysis directory must look like this:
 
-```console
-git submodule update --remote
 ```
+my_analysis/
+├── config/
+│   ├── config.yaml
+│   └── metadata.xlsx
+├── reads/
+│   ├── sampleA_R1_001.fastq.gz
+│   ├── sampleA_R2_001.fastq.gz
+│   ├── sampleB_R1_001.fastq.gz
+│   └── sampleB_R2_001.fastq.gz
+├── partridge/
+├── resources/
+│   └── iap.hmm
+├── scripts/
+└── workflow/
+```
+
+- **`reads/`**: paired-end gzipped FASTQ files named `{sample}_R1_001.fastq.gz` and
+  `{sample}_R2_001.fastq.gz`, where `{sample}` matches the `Expt.ID` column in `config/metadata.xlsx`.
+- **`resources/iap.hmm`**: the IAP HMM. It is part of the repository, so a clone already has it.
+
+### Configuration
+
+#### `config/metadata.xlsx`
+
+One row per sample, with at least these columns:
+
+| Column    | Description                                                                                          |
+| --------- | ---------------------------------------------------------------------------------------------------- |
+| `Expt.ID` | Sample name. Must match the FASTQ file prefix in `reads/`.                                           |
+| `mouse`   | Mouse (animal) identifier. Insertion sites found in more than one mouse are classified as germline. |
+
+Extra columns (e.g. genotype or tissue) are kept and joined to the aggregated insertions table.
+
+Example:
+
+| mouse | Expt.ID |
+| ----- | ------- |
+| M1    | sampleA |
+| M2    | sampleB |
+
+#### `config/config.yaml`
+
+| Key                    | Description                                                                                                         | Default            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `genome`               | Reference genome: `mm39` (GRCm39), `mm38` (GRCm38), `hg38` or `hg19`. PARTRIDGE was developed for `mm39`.         | `mm39`             |
+| `ensembl_genome_build` | Ensembl release used to download the genome FASTA.                                                                 | `115`              |
+| `trim_galore_args`     | Extra arguments passed to Trim Galore.                                                                              | `--illumina -q 20` |
+| `flag_novel_insertions.extra` | Extra arguments for `flag_novel_insertions.py`, e.g. to change the rule thresholds (`--min-ltr-len`, `--min-tsd`, `--max-tsd`, `--min-identity`). | `""`               |
+| `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC.    | `2`                |
+| `ngs_tracker`          | Optional registration of the run with an NGS Tracker server. Set `enabled: false` to skip it.                      | disabled           |
+
+### Run the workflow
+
+Check what will be run with a dry run:
+
+```bash
+snakemake -n
+```
+
+Run with **conda** (one environment per rule):
+
+```bash
+snakemake --cores 24 --sdm conda
+```
+
+Run with **apptainer/singularity**, using the pre-built Docker image
+[`niekwit/partridge-workflow`](https://hub.docker.com/repository/docker/niekwit/partridge-workflow/general)
+that contains all conda environments of the workflow:
+
+```bash
+snakemake --cores 24 --sdm conda apptainer
+```
+
+To keep conda environments in a central location (e.g. to reuse them between analyses), add
+`--conda-prefix /path/to/conda_envs`.
+
+Memory and thread settings can be set in a [workflow profile](https://snakemake.readthedocs.io/en/stable/executing/cli.html#profiles)
+in `profiles/` (see [`profiles/README.md`](../profiles/README.md)) and passed with `--workflow-profile`.
+
+## Output
+
+All results are written to `results/`, downloaded and generated reference files to `resources/`,
+and logs to `logs/`.
+
+```
+results/
+├── fastqc/                       # FastQC reports of the raw reads
+├── trimmed/
+│   ├── {sample}_R{1,2}.fastq.gz  # trimmed reads
+│   └── reports/                  # Trim Galore trimming reports
+├── mapped/
+│   ├── {sample}.bam              # coordinate-sorted alignments with read group {sample}
+│   ├── {sample}.bam.bai          # BAM index
+│   └── {sample}.fully_matched.bw # fragment coverage of non-clipped, low-mismatch reads
+├── qc/
+│   ├── samtools_stats/{sample}.txt
+│   ├── ervk_enrichment_qc.csv    # % of all reads that are clean hits on known ERVK elements
+│   ├── ervk_enrichment_qc.pdf    # bar chart of the same percentage per sample
+│   └── multiqc_report.html       # combined QC report (FastQC + samtools stats)
+├── evidence/
+│   └── {sample}.evidence.fa.gz   # clipped reads and mates per somatic site, for manual review
+└── insertions/
+    ├── {sample}.isa.tsv                     # chimeric reads with evidence of an IAP insertion
+    ├── aggregated_insertions_table.xlsx     # all novel insertion sites, joined with the metadata
+    ├── manual_review_audit_table.xlsx       # one row per insertion site, for manual review
+    ├── flagged_insertions.xlsx              # audit table with automated rule 1-5 checks and flag
+    ├── somatic.pdf                          # sites found in a single mouse
+    └── germline.pdf                         # sites found in more than one mouse
+```
+
+| File                                   | Description                                                                                                                                                                  |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `qc/multiqc_report.html`               | Read quality and alignment statistics for all samples.                                                                                                                      |
+| `insertions/{sample}.isa.tsv`          | Per-sample output of `isa_hmmer2.py`: clipped reads whose soft-clipped sequence matches the IAP HMM.                                                                        |
+| `insertions/aggregated_insertions_table.xlsx` | Novel insertion sites from all samples, with read support per sample and the columns from `metadata.xlsx`. Corresponds to `isa_hmmer2_out.xlsx` in PARTRIDGE.        |
+| `insertions/manual_review_audit_table.xlsx`   | Aggregated view of the insertion sites (site name, chromosome, strand, first base, and the mouse it was found in, or `multi`). Corresponds to `isa.audit.xlsx` in PARTRIDGE. |
+| `insertions/flagged_insertions.xlsx`   | The audit table with the output of `flag_novel_insertions.py`: per site, the result of each manual validation rule (LTR coverage, repeats, concordant LTR start, TSD, source LTR pair found with BLAT), the TSD and candidate source element, and a `possible_novel_insertion` flag for sites that pass all rules. Germline (`multi`) sites are kept but not evaluated. |
+| `insertions/somatic.pdf`               | Dot plot of insertion sites found in a single mouse; colour shows log10 of the number of supporting reads.                                                                  |
+| `insertions/germline.pdf`              | Same plot for sites found in more than one mouse. This file is empty if no germline sites were found.                                                                       |
+| `evidence/{sample}.evidence.fa.gz`     | Per-sample output of `collect_evidence.py` for the somatic sites of that sample: right- and left-clipped sequences and the paired mates of the clipped reads. Germline (`multi`) sites are not included. |
+
+A copy of the Snakemake log of each run is saved to `logs/snakemake/{date}_{time}_snakemake.log`.
+
+## After the workflow: manual review
+
+The workflow gathers the evidence sequences (PARTRIDGE step 4) and pre-screens the candidate
+insertions against the step 5 validation rules (`flagged_insertions.xlsx`), but the flag does not
+replace manual validation. Start with the sites flagged as `possible_novel_insertion`, check them
+using the `evidence/{sample}.evidence.fa.gz` files, and fill in the `classification` column. The
+source virus coverage (step 6) is not part of the workflow. See the
+[PARTRIDGE README](../README.md) for the annotation criteria and an example.
+
+## Authors
+
+- Niek Wit ([@niekwit](https://github.com/niekwit))
+
+PARTRIDGE was developed by Jeremy Deuel ([jeremydeuel/PARTRIDGE](https://github.com/jeremydeuel/PARTRIDGE)).
+
+## References
+
+> Köster, J., Mölder, F., Jablonski, K. P., Letcher, B., Hall, M. B., Tomkins-Tinch, C. H., Sochat, V., Forster, J., Lee, S., Twardziok, S. O., Kanitz, A., Wilm, A., Holtgrewe, M., Rahmann, S., & Nahnsen, S. _Sustainable data analysis with Snakemake_. F1000Research, 10:33, 10, 33, **2021**. https://doi.org/10.12688/f1000research.29032.2.
+
+> Deuel, J. PARTRIDGE: Precise Analysis of retroTransposed replications of IAPs by deep genomic enrichment. https://github.com/jeremydeuel/PARTRIDGE

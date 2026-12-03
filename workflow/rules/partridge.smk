@@ -23,11 +23,12 @@ rule extract_insertions:
         "../envs/partridge.yaml"
     threads: 6
     params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/isa_hmmer2.py"),
         outdir=lambda wc, output: os.path.dirname(output["tsv"]),
         hmm=lambda wc, input: os.path.splitext(input["hmm"][0])[0],
         chunk_size=config["hmmer2_args"]["chunk_size"],
     shell:
-        "python workflow/scripts/PARTRIDGE/partridge/isa_hmmer2.py "
+        "python {params.script} "
         "--threads {threads} "
         "--bam {input.bam} "
         "--hmm {params.hmm} "
@@ -43,12 +44,14 @@ rule collect_insertions:
         germline_pdf="results/insertions/germline.pdf",
         table="results/insertions/aggregated_insertions_table.xlsx",
         audit="results/insertions/manual_review_audit_table.xlsx",
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/collect_insertions.R"),
     log:
         "logs/partridge/collect_insertions.log",
     conda:
         "../envs/partridge.yaml"
     shell:
-        "Rscript workflow/scripts/PARTRIDGE/scripts/collect_insertions.R "
+        "Rscript {params.script} "
         "--tsv {input.tsv} "
         "--metadata {input.metadata} "
         "--germline-pdf {output.germline_pdf} "
@@ -69,12 +72,14 @@ rule collect_evidence:
         bai="results/mapped/{sample}.bam.bai",
     output:
         "results/evidence/{sample}.evidence.fa.gz",
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/collect_evidence.py"),
     log:
         "logs/partridge/collect_evidence/{sample}.log",
     conda:
         "../envs/partridge.yaml"
     shell:
-        "python workflow/scripts/PARTRIDGE/partridge/collect_evidence.py "
+        "python {params.script} "
         "--audit-xlsx {input.audit} "
         "--bam {input.bam} "
         "--sample {wildcards.sample} "
@@ -125,6 +130,7 @@ rule flag_novel_insertions:
     output:
         "results/insertions/flagged_insertions.xlsx",
     params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/flag_novel_insertions.py"),
         samples=SAMPLES,
         extra=config["flag_novel_insertions"]["extra"],
     log:
@@ -132,7 +138,7 @@ rule flag_novel_insertions:
     conda:
         "../envs/flag_novel_insertions.yaml"
     shell:
-        "python workflow/scripts/PARTRIDGE/partridge/flag_novel_insertions.py "
+        "python {params.script} "
         "--audit-xlsx {input.audit} "
         "--bam {input.bams} "
         "--sample {params.samples} "
