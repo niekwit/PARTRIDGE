@@ -1,0 +1,49 @@
+genome: mm39
+ensembl_genome_build: 115
+
+trim_galore_args: "--illumina -q 20"
+
+# extra bwa-mem2 mem arguments; keep -Y (soft-clipped supplementary alignments),
+# without it insertion junctions on supplementary alignments are lost.
+# The original PARTRIDGE analysis used "-Y" only.
+bwa_mem2_args: "-Y"
+
+hmmer2_args:
+  chunk_size: 100
+
+flag_novel_insertions:
+  # extra arguments for flag_novel_insertions.py to change the rule thresholds,
+  # e.g. "--min-ltr-len 20 --min-tsd 3 --max-tsd 29 --min-identity 93"
+  extra: ""
+
+ervk_qc:
+  max_mismatches: 2 # maximum edit distance (NM tag) for a read to count as fully matching the reference
+
+ngs_tracker:
+  enabled: false # set to false to skip registration
+
+  # Connection
+  base_url: "http://127.0.0.1:5000/api" # change host/port if needed
+
+  # Run identity  (find project_id on the project detail page)
+  project_id: 3
+  #run_id: 1 # optional, if not provided a new run will be created
+  workflow_name: "partridge"
+  workflow_tag: "v0.1.0"
+  workflow_system: "snakemake" # snakemake | nextflow | cwl | other
+  description: "Test"
+  tags:
+    - Test
+
+  # Files to attach — paths relative to the working directory or absolute
+  # type: config | sample_info | qc | results | mapping_rates | other
+  files:
+    - path: "config/config.yaml"
+      type: config
+      description: "Workflow config"
+    - path: "results/qc/multiqc.html"
+      type: qc
+      description: "MultiQC report"
+    - path: "results/qc/alignment-rates.csv"
+      type: mapping_rates
+      description: "Mapping rates"
