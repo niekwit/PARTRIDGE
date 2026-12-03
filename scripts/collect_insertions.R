@@ -25,9 +25,12 @@
 # Overview:
 #   1. Per sample (novel_sites()): collapse reads to unique molecules per
 #      junction, cluster nearby junctions, and keep clusters that look like
-#      both ends of one inserted element.
-#   2. Across samples: one row per site and sample with read support, and the
-#      number of samples the site occurs in (somatic vs shared/germline).
+#      both ends of one inserted element. The site coordinate is the leftmost
+#      of the two dominant junctions (most molecules per LTR end).
+#   2. Across samples: merge sites within --merge-distance bp on the same
+#      strand into one site, then one row per site and sample with read
+#      support, and the number of samples the site occurs in (somatic vs
+#      shared/germline).
 #   3. Join sample metadata, plot, and write the insertion table (input for
 #      calculate_vaf.R) and the audit table (input for manual validation,
 #      collect_evidence.py and 06_cluster_source_coverage.R).
@@ -61,6 +64,10 @@ usage <- paste(
   "                      size, modification time), it is loaded instead of",
   "                      re-parsing them; otherwise it is (re)built. If not",
   "                      given, no cache is read or written.",
+  "  --merge-distance N  Sites in different samples on the same chromosome",
+  "                      and strand whose coordinates differ by at most N bp",
+  "                      (chained) are merged into one site (default: 5;",
+  "                      0: merge only identical coordinates)",
   "  --facet-column NAME Metadata column to facet the plots by (e.g. a",
   "                      genotype column). If not given, plots are not",
   "                      faceted.",
@@ -70,7 +77,7 @@ usage <- paste(
 )
 
 parse_args <- function(argv) {
-  opts <- list(tsv = character(0))
+  opts <- list(tsv = character(0), merge_distance = 5)
   i <- 1
   require_value <- function(key) {
     if (i == length(argv) || startsWith(argv[i + 1], "--")) {
@@ -121,6 +128,13 @@ parse_args <- function(argv) {
     } else if (key == "--audit-xlsx") {
       require_value(key)
       opts$audit_xlsx <- argv[i + 1]
+      i <- i + 2
+    } else if (key == "--merge-distance") {
+      require_value(key)
+      opts$merge_distance <- suppressWarnings(as.integer(argv[i + 1]))
+      if (is.na(opts$merge_distance) || opts$merge_distance < 0) {
+        stop("--merge-distance must be a non-negative integer", call. = FALSE)
+      }
       i <- i + 2
     } else if (key == "--facet-column") {
       require_value(key)
@@ -221,6 +235,22 @@ novel_sites <- function(file) {
   d_agg$ltr.end.prime <- substr(d_agg$ltr.end, 1, 1)
   d_agg$ltr.end.dir <- substr(d_agg$ltr.end, 2, 2)
 
+  # Dominant junction of each LTR end (5'/3') in a group: the position with
+  # the most unique molecules (ties: higher summed LTR score, then the
+  # leftmost position). Junction microhomology lets single reads land 1-3 bp
+  # off the real junction (bp.delta -1 to -3); taking the dominant junction
+  # instead of the outermost one keeps such stray reads from moving the
+  # site's coordinate and its TSD estimate.
+  d_dominant <- d_agg |>
+    group_by(group, ltr.end.prime) |>
+    arrange(desc(n), desc(score), breakpoint, .by_group = TRUE) |>
+    summarise(dominant_bp = dplyr::first(breakpoint), .groups = "drop") |>
+    group_by(group) |>
+    summarise(
+      tsd = max(dominant_bp) - min(dominant_bp),
+      first_bp = min(dominant_bp)
+    )
+
   # Summarise each group and keep those that look like a complete insertion:
   # - nprimes == 2: both the 5' and the 3' LTR terminus are seen, i.e. both
   #   flanks of the inserted element are supported
@@ -228,24 +258,24 @@ novel_sites <- function(file) {
   # - max_mapq > 39: at least one molecule maps uniquely (MAPQ >= 40)
   # Per group this also records:
   # - dir: orientation of the element (F/R; becomes strand +/- later)
-  # - tsd: distance between the outermost junctions, an estimate of the
-  #   target-site duplication length (not filtered here; README step 5)
-  # - first_bp: leftmost junction, used as the site's coordinate/ID
+  # - tsd: distance between the dominant 5' and 3' junctions, an estimate of
+  #   the target-site duplication length (not filtered here; README step 5)
+  # - first_bp: leftmost dominant junction, used as the site's coordinate
   # The per-junction rows of passing groups are joined back on (one row per
-  # junction), so n and score are still split by LTR end at this point.
+  # junction), so n and score are still split by LTR end at this point; reads
+  # at non-dominant junctions still count towards n.
   d_final <- d_agg |>
     group_by(group) |>
     summarise(
       nprimes = length(unique(ltr.end.prime)),
       ndir = length(unique(ltr.end.dir)),
       dir = dplyr::first(ltr.end.dir),
-      tsd = max(breakpoint) - min(breakpoint),
-      max_mapq = max(mapq),
-      first_bp = min(breakpoint)
+      max_mapq = max(mapq)
     ) |>
     filter(nprimes == 2 & ndir == 1) |>
     filter(max_mapq > 39) |>
-    left_join(d_agg)
+    left_join(d_dominant, by = "group") |>
+    left_join(d_agg, by = "group")
 
   return(d_final)
 }
@@ -263,8 +293,9 @@ novel_sites <- function(file) {
 # fingerprint of the tsv files it was built from (path, size and modification
 # time). It is only reused when the current input has exactly the same
 # fingerprint; after adding, removing or regenerating a tsv file it is rebuilt
-# automatically. Changes to novel_sites() itself are not detected: delete the
-# cache after editing that function.
+# automatically. Changes to novel_sites() itself are only detected through
+# CACHE_VERSION: increase it after editing that function.
+CACHE_VERSION <- 2L
 
 # Resolve the input tsv files (always, also when a cache exists, so the cache
 # can be checked against them)
@@ -316,13 +347,14 @@ if (!is.null(opts$cache_rds) && file.exists(opts$cache_rds)) {
   if (
     is.list(cache) &&
       !is.data.frame(cache) &&
+      identical(cache$version, CACHE_VERSION) &&
       identical(cache$inputs, fingerprint)
   ) {
     message(sprintf("Loading cached breakpoints from %s", opts$cache_rds))
     d <- cache$d
   } else {
     message(sprintf(
-      "Cache %s does not match the current tsv files, rebuilding it",
+      "Cache %s does not match the current tsv files or script, rebuilding it",
       opts$cache_rds
     ))
   }
@@ -336,30 +368,75 @@ if (is.null(d)) {
     d <- rbind(d, d_file)
   }
   if (!is.null(opts$cache_rds)) {
-    saveRDS(list(inputs = fingerprint, d = d), opts$cache_rds)
+    saveRDS(
+      list(version = CACHE_VERSION, inputs = fingerprint, d = d),
+      opts$cache_rds
+    )
   }
 }
 
 ## Summarise -------------------------------------------------------------
-# One row per site and sample. A site is identified by chromosome + leftmost
-# junction (name = "seqname:first_bp"). Per site and sample:
+# First one row per site and sample, at the sample's own coordinate:
 # - score: summed LTR score over all its junctions
-# - n: unique molecules at the 5' junction plus unique molecules at the 3'
-#   junction; this is the insertion read support used as the numerator of
+# - n: unique molecules at the 5' junction(s) plus unique molecules at the 3'
+#   junction(s); this is the insertion read support used as the numerator of
 #   the VAF (calculate_vaf.R)
 # - strand: orientation of the inserted element ("F" -> "+", "R" -> "-")
-# Because the site ID is the exact leftmost coordinate, the same insertion
-# called at a slightly different first_bp in another sample gets a separate
-# name and is not merged.
-
-d_all <- d |>
+d_sample <- d |>
   group_by(seqname, first_bp, Expt.ID) |>
   summarise(
     score = sum(score),
     n = sum(n),
-    strand = ifelse(dplyr::first(dir) == "F", "+", "-")
+    strand = ifelse(dplyr::first(dir) == "F", "+", "-"),
+    .groups = "drop"
+  ) |>
+  arrange(seqname, strand, first_bp)
+
+# Merge sites across samples. The same insertion can still be called 1-3 bp
+# apart in different samples (e.g. when the dominant junction differs), and
+# would otherwise get different names and not be counted as shared. Sites on
+# the same chromosome and strand whose coordinates differ by at most
+# --merge-distance bp are chained (single linkage) into one site. Its
+# coordinate is the sample coordinate with the most molecules summed over
+# samples (ties: the leftmost). A site is then identified by chromosome +
+# that coordinate (name = "seqname:first_bp"); each sample's own coordinate
+# is kept in sample_first_bp.
+new_site <- c(
+  TRUE,
+  d_sample$seqname[-1] != d_sample$seqname[-nrow(d_sample)] |
+    d_sample$strand[-1] != d_sample$strand[-nrow(d_sample)] |
+    diff(d_sample$first_bp) > opts$merge_distance
+)
+d_sample$site <- cumsum(new_site)[seq_len(nrow(d_sample))]
+
+site_bp <- d_sample |>
+  group_by(site, first_bp) |>
+  summarise(n = sum(n), .groups = "drop") |>
+  arrange(site, desc(n), first_bp) |>
+  group_by(site) |>
+  summarise(site_bp = dplyr::first(first_bp))
+
+# Within one sample, sites are more than 150 bp apart (see novel_sites()),
+# so a merged site holds at most one site per sample and sample_first_bp is
+# a single coordinate.
+d_all <- d_sample |>
+  left_join(site_bp, by = "site") |>
+  mutate(sample_first_bp = first_bp, first_bp = site_bp) |>
+  group_by(seqname, first_bp, strand, Expt.ID) |>
+  summarise(
+    score = sum(score),
+    n = sum(n),
+    sample_first_bp = min(sample_first_bp),
+    .groups = "drop"
   ) |>
   mutate(name = paste0(seqname, ":", first_bp))
+
+message(sprintf(
+  "%d sample sites merged into %d sites (--merge-distance %d)",
+  nrow(d_sample),
+  length(unique(d_all$name)),
+  opts$merge_distance
+))
 
 # n_mice: number of samples in which a site is found. Sites in one sample
 # only are candidate somatic insertions; sites in several samples are
@@ -382,8 +459,8 @@ d_all <- d_all |>
 #   would be missing from all outputs and n_mice would disagree with the
 #   audit table
 # - metadata columns may not share a name with the site table's columns
-#   (name, seqname, first_bp, score, n, strand, n_mice), as these would be
-#   duplicated with .x/.y suffixes in the outputs
+#   (name, seqname, first_bp, sample_first_bp, score, n, strand, n_mice), as
+#   these would be duplicated with .x/.y suffixes in the outputs
 
 edf <- read.xlsx(opts$metadata)
 

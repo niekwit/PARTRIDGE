@@ -11,6 +11,12 @@ bwa_mem2_args: "-Y"
 hmmer2_args:
   chunk_size: 100
 
+collect_insertions:
+  # sites in different samples on the same chromosome and strand whose
+  # coordinates differ by at most this many bp are merged into one site
+  # (0: merge only identical coordinates)
+  merge_distance: 5
+
 flag_novel_insertions:
   # extra arguments for flag_novel_insertions.py to change the rule thresholds,
   # e.g. "--min-ltr-len 20 --min-tsd 3 --max-tsd 29 --min-identity 93"

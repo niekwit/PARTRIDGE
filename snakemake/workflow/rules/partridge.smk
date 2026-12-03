@@ -59,6 +59,7 @@ rule collect_insertions:
         audit="results/insertions/manual_review_audit_table.xlsx",
     params:
         script=os.path.join(PARTRIDGE_DIR, "scripts/collect_insertions.R"),
+        merge_distance=config.get("collect_insertions", {}).get("merge_distance", 5),
     log:
         "logs/partridge/collect_insertions.log",
     conda:
@@ -67,6 +68,7 @@ rule collect_insertions:
         "Rscript {params.script} "
         "--tsv {input.tsv} "
         "--metadata {input.metadata} "
+        "--merge-distance {params.merge_distance} "
         "--germline-pdf {output.germline_pdf} "
         "--somatic-pdf {output.somatic_pdf} "
         "--output-xlsx {output.table} "

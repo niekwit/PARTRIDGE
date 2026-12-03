@@ -107,6 +107,7 @@ Example:
 | `genome`               | Reference genome: `mm39` (GRCm39), `mm38` (GRCm38), `hg38` or `hg19`. PARTRIDGE was developed for `mm39`.         | `mm39`             |
 | `ensembl_genome_build` | Ensembl release used to download the genome FASTA.                                                                 | `115`              |
 | `trim_galore_args`     | Extra arguments passed to Trim Galore.                                                                              | `--illumina -q 20` |
+| `collect_insertions.merge_distance` | Sites in different samples on the same chromosome and strand whose coordinates differ by at most this many bp are merged into one site (`0`: only identical coordinates). | `5` |
 | `flag_novel_insertions.extra` | Extra arguments for `flag_novel_insertions.py`, e.g. to change the rule thresholds (`--min-ltr-len`, `--min-tsd`, `--max-tsd`, `--min-identity`). | `""`               |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC.    | `2`                |
 | `ngs_tracker`          | Optional registration of the run with an NGS Tracker server. Set `enabled: false` to skip it.                      | disabled           |
