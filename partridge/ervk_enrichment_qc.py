@@ -48,6 +48,7 @@ import os
 import sys
 import tempfile
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 
 import pandas as pd
 import pybedtools
@@ -149,7 +150,8 @@ def write_bigwig(fragments_bed_path, n_fragments, chrom_sizes, output_path):
         bw.close()
 
 
-def analyze_bam(bam_path, bed, max_mismatches, threads, bigwig_path):
+def analyze_bam(bam_path, bed_path, max_mismatches, threads, bigwig_path):
+    logger.info("Processing %s", bam_path)
     total_reads = 0
     fully_matched = 0
     tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".bed", delete=False)
@@ -175,7 +177,7 @@ def analyze_bam(bam_path, bed, max_mismatches, threads, bigwig_path):
         overlapping = 0
         if fully_matched:
             qualifying = pybedtools.BedTool(tmp.name)
-            overlapping = qualifying.intersect(bed, u=True).count()
+            overlapping = qualifying.intersect(bed_path, u=True).count()
 
         write_bigwig(frag_tmp.name, fully_matched, chrom_sizes, bigwig_path)
     finally:
@@ -227,6 +229,16 @@ def main():
         help="Threads for BAM decompression (per file). Default: 1",
     )
     parser.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help=(
+            "Number of BAM files to process in parallel, each in its own "
+            "process. Each process holds one BAM's fragments in memory while "
+            "writing its bigWig, so raise this with care. Default: 1"
+        ),
+    )
+    parser.add_argument(
         "--log-level",
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -261,36 +273,50 @@ def main():
 
     bam_files = find_bam_files(args.bam_dir)
     logger.info("Found %d bam file(s) to process", len(bam_files))
-    bed = pybedtools.BedTool(args.bed)
+    samples = [sample_name(bam_path) for bam_path in bam_files]
+    bigwig_paths = [
+        os.path.join(args.bam_dir, f"{sample}.fully_matched.bw") for sample in samples
+    ]
+    jobs = max(1, min(args.jobs, len(bam_files)))
+    logger.info(
+        "Processing %d bam file(s) with %d parallel job(s)", len(bam_files), jobs
+    )
 
-    rows = []
-    for bam_path in bam_files:
-        sample = sample_name(bam_path)
-        bigwig_path = os.path.join(args.bam_dir, f"{sample}.fully_matched.bw")
-        logger.info("Processing %s (%s)", sample, bam_path)
-        total, matched, overlapping, pct = analyze_bam(
-            bam_path, bed, args.max_mismatches, args.threads, bigwig_path
-        )
-        logger.info(
-            "%s: %d total reads, %d fully-matched (<=%d mismatches, no clip), "
-            "%d overlap an ERVK element (%.3f%% of total); fragment coverage -> %s",
-            sample,
-            total,
-            matched,
-            args.max_mismatches,
-            overlapping,
-            pct,
-            bigwig_path,
-        )
-        rows.append(
-            {
-                "sample": sample,
-                "total_reads": total,
-                "fully_matched_reads": matched,
-                "ervk_overlapping_reads": overlapping,
-                "pct_total_reads_overlapping_ervk": pct,
-            }
-        )
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        futures = [
+            pool.submit(
+                analyze_bam,
+                bam_path,
+                args.bed,
+                args.max_mismatches,
+                args.threads,
+                bigwig_path,
+            )
+            for bam_path, bigwig_path in zip(bam_files, bigwig_paths)
+        ]
+        rows = []
+        for sample, bigwig_path, future in zip(samples, bigwig_paths, futures):
+            total, matched, overlapping, pct = future.result()
+            logger.info(
+                "%s: %d total reads, %d fully-matched (<=%d mismatches, no clip), "
+                "%d overlap an ERVK element (%.3f%% of total); fragment coverage -> %s",
+                sample,
+                total,
+                matched,
+                args.max_mismatches,
+                overlapping,
+                pct,
+                bigwig_path,
+            )
+            rows.append(
+                {
+                    "sample": sample,
+                    "total_reads": total,
+                    "fully_matched_reads": matched,
+                    "ervk_overlapping_reads": overlapping,
+                    "pct_total_reads_overlapping_ervk": pct,
+                }
+            )
 
     df = pd.DataFrame(rows)
     df.to_csv(args.output_csv, index=False)

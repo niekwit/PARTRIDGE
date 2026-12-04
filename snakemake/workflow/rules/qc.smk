@@ -56,7 +56,10 @@ rule ervk_enrichment_qc:
         max_mismatches=config["ervk_qc"]["max_mismatches"],
     log:
         "logs/ervk_enrichment_qc.log",
-    threads: 4
+    # BAMs are processed in parallel, one process (and core) per BAM. Each
+    # process holds a BAM's fragments in memory while writing its bigWig, so
+    # this is capped rather than set to the number of samples.
+    threads: 6
     conda:
         "../envs/ervk_qc.yaml"
     shell:
@@ -64,6 +67,6 @@ rule ervk_enrichment_qc:
         "--bam-dir {params.bam_dir} "
         "--bed {input.bed} "
         "--max-mismatches {params.max_mismatches} "
-        "--threads {threads} "
+        "--jobs {threads} "
         "--output-csv {output.csv} "
         "--output-plot {output.plot} > {log} 2>&1"
