@@ -39,6 +39,9 @@ replications of IAPs by deep genomic enrichment) by Jeremy Deuel.
 13. Check every somatic site against the manual validation rules (LTR coverage, repeats, concordant
     LTR start, TSD, source LTR pair with BLAT) and flag possible novel insertions
     (`flag_novel_insertions.py`)
+14. Detect chromosome segments from a non-reference strain background: joint SNP calling in all
+    samples (`bcftools`), non-reference SNP fractions per sample in 5 Mb bins, and a test of
+    whether clusters of single-mouse sites lie on such a segment (`strain_segments.py`)
 
 ## Usage
 
@@ -110,6 +113,7 @@ Example:
 | `trim_galore_args`     | Extra arguments passed to Trim Galore.                                                                              | `--illumina -q 20` |
 | `collect_insertions.merge_distance` | Sites in different samples on the same chromosome and strand whose coordinates differ by at most this many bp are merged into one site (`0`: only identical coordinates). | `5` |
 | `flag_novel_insertions.extra` | Extra arguments for `flag_novel_insertions.py`, e.g. to change the rule thresholds (`--min-ltr-len`, `--min-tsd`, `--max-tsd`, `--min-identity`). | `""`               |
+| `strain_segments` | SNP calling and filter settings for the strain-segment detection: `min_mapq`, `min_baseq` (reads and bases used for calling), `min_qual` (SNP QUAL), `min_dp` (reads for a genotype to count), `min_called_frac` and `max_nonref_frac` (a SNP is informative when genotyped in at least this fraction of samples and non-reference in at most this fraction, at least one), `bin_size`, `min_sites` (single-mouse sites on one chromosome that make a cluster) and `site_flank` (SNPs within this many bp of any insertion site are dropped, so that mismatches at insertion junctions are not counted as SNPs). | see `config.yaml` |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC.    | `2`                |
 | `ngs_tracker`          | Optional registration of the run with an NGS Tracker server. Set `enabled: false` to skip it.                      | disabled           |
 
@@ -168,7 +172,14 @@ results/
 │   └── {sample}.evidence.fa.gz   # clipped reads and mates per somatic site, for manual review
 ├── plots/
 │   ├── novel_insertions_circos.pdf          # circos plot per sample of sites passing rules 1-5
-│   └── inherited_insertions_chromosomes.pdf # inherited (multi) sites over the chromosomes
+│   ├── inherited_insertions_chromosomes.pdf # inherited (multi) sites over the chromosomes
+│   └── snp_blocks.pdf                       # non-reference SNPs per sample, single-mouse sites
+├── strain_segments/
+│   ├── snps.vcf.gz                          # joint SNP calls of all samples
+│   └── tables/
+│       ├── snp_bins.tsv                     # non-reference SNP fractions per sample and bin
+│       ├── single_mouse_sites.tsv           # single-mouse insertion sites
+│       └── cluster_tests.tsv                # clusters of single-mouse sites (only if any)
 └── insertions/
     ├── {sample}.isa.tsv                     # chimeric reads with evidence of an IAP insertion
     ├── aggregated_insertions_table.xlsx     # all novel insertion sites, joined with the metadata
@@ -189,11 +200,22 @@ results/
 | `insertions/germline.pdf`              | Same plot for sites found in more than one mouse. This file is empty if no germline sites were found.                                                                       |
 | `plots/novel_insertions_circos.pdf`    | One circos plot per sample of the somatic sites in `flagged_insertions.xlsx` that passed all five rules (`possible_novel_insertion`, no rule left unevaluated), coloured by strand, one row per `genotype`. Only autosomes and X are drawn; sites on other contigs are counted in the log. |
 | `plots/inherited_insertions_chromosomes.pdf` | Inherited (`multi`) sites in `flagged_insertions.xlsx` over the chromosomes; the height of each line is the number of samples with the site (`n_mice`). A placeholder page if there are none. |
+| `plots/snp_blocks.pdf` | One row per sample, one column per chromosome: the fraction of informative SNPs (see `strain_segments` in the configuration) that are heterozygous (blue) or homozygous non-reference (black) in each bin, with the sample's single-mouse insertion sites as red ticks. A sample whose bars are raised over several adjacent bins, compared with the other samples, carries a segment from another strain background there. |
+| `strain_segments/snps.vcf.gz` | Joint SNP calls (`bcftools mpileup`/`call`) of all samples on the autosomes and X, QUAL >= 30. Off-target and IAP-flanking capture reads give genotypes across the genome. |
+| `strain_segments/tables/snp_bins.tsv` | Per sample and bin: informative SNPs genotyped (`called`), heterozygous (`het`) and homozygous non-reference (`hom`), and their fractions. |
+| `strain_segments/tables/cluster_tests.tsv` | Only written when a sample has at least `min_sites` single-mouse sites on one chromosome (a cluster). Per cluster: the span from its first to its last site, the sample's heterozygous and homozygous fractions there, the other samples' non-reference fraction over the same span, and a one-sided Fisher's exact test (SciPy) with Benjamini-Hochberg q-values (statsmodels). A large `odds_ratio` and small `q` mean the cluster lies on a segment from another background: its insertions are probably inherited, not somatic. |
 | `evidence/{sample}.evidence.fa.gz`     | Per-sample output of `collect_evidence.py` for the somatic sites of that sample: right- and left-clipped sequences and the paired mates of the clipped reads. Germline (`multi`) sites are not included. |
 
 A copy of the Snakemake log of each run is saved to `logs/snakemake/{date}_{time}_snakemake.log`.
 
 ## After the workflow: manual review
+
+Before treating single-mouse sites as somatic, check `plots/snp_blocks.pdf` and
+`strain_segments/tables/cluster_tests.tsv`. A cluster of single-mouse sites on a segment from
+another strain background (raised heterozygous SNP fraction in that sample only) is most likely a
+set of inherited IAP polymorphisms of that strain, which are absent from the reference genome and
+from the other mice. Germline-level read support (similar to the sample's shared sites) points the
+same way; a somatic insertion is present in few cells and has far fewer molecules.
 
 The workflow gathers the evidence sequences (PARTRIDGE step 4) and pre-screens the candidate
 insertions against the step 5 validation rules (`flagged_insertions.xlsx`), but the flag does not
@@ -211,5 +233,11 @@ PARTRIDGE was developed by Jeremy Deuel ([jeremydeuel/PARTRIDGE](https://github.
 ## References
 
 > Köster, J., Mölder, F., Jablonski, K. P., Letcher, B., Hall, M. B., Tomkins-Tinch, C. H., Sochat, V., Forster, J., Lee, S., Twardziok, S. O., Kanitz, A., Wilm, A., Holtgrewe, M., Rahmann, S., & Nahnsen, S. _Sustainable data analysis with Snakemake_. F1000Research, 10:33, 10, 33, **2021**. https://doi.org/10.12688/f1000research.29032.2.
+
+> Danecek, P., Bonfield, J. K., Liddle, J., Marshall, J., Ohan, V., Pollard, M. O., Whitwham, A., Keane, T., McCarthy, S. A., Davies, R. M., & Li, H. _Twelve years of SAMtools and BCFtools_. GigaScience, 10(2), giab008, **2021**. https://doi.org/10.1093/gigascience/giab008.
+
+> Virtanen, P., Gommers, R., Oliphant, T. E., et al. _SciPy 1.0: fundamental algorithms for scientific computing in Python_. Nature Methods, 17, 261–272, **2020**. https://doi.org/10.1038/s41592-019-0686-2.
+
+> Seabold, S., & Perktold, J. _statsmodels: Econometric and statistical modeling with Python_. Proceedings of the 9th Python in Science Conference, **2010**. https://doi.org/10.25080/Majora-92bf1922-011.
 
 > Deuel, J. PARTRIDGE: Precise Analysis of retroTransposed replications of IAPs by deep genomic enrichment. https://github.com/jeremydeuel/PARTRIDGE

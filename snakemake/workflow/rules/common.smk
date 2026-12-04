@@ -26,6 +26,25 @@ genome_resources = GenomeResources(config["genome"], config["ensembl_genome_buil
 GENOME = genome_resources.genome
 SAMPLES = samples()
 
+# Strain-segment detection (rules/strain_segments.smk): SNPs are called on
+# the autosomes and X (Ensembl names, no "chr" prefix); settings from
+# config.yaml "strain_segments", with these defaults for keys left out
+SNP_CHROMS = [
+    str(c) for c in range(1, 20 if GENOME.startswith("mm") else 23)
+] + ["X"]
+STRAIN_SEGMENTS = {
+    "min_mapq": 30,
+    "min_baseq": 20,
+    "min_qual": 50,
+    "min_dp": 8,
+    "min_called_frac": 0.75,
+    "max_nonref_frac": 0.33,
+    "bin_size": 5000000,
+    "min_sites": 5,
+    "site_flank": 1000,
+    **config.get("strain_segments", {}),
+}
+
 
 indent = 21
 

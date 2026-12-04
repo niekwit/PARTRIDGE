@@ -19,6 +19,7 @@ include: "rules/process_reads.smk"
 include: "rules/partridge.smk"
 include: "rules/qc.smk"
 include: "rules/plots.smk"
+include: "rules/strain_segments.smk"
 
 
 # Save snakemake terminal output to log file
@@ -68,3 +69,5 @@ rule all:
         "results/insertions/flagged_insertions.xlsx",
         "results/plots/novel_insertions_circos.pdf",
         "results/plots/inherited_insertions_chromosomes.pdf",
+        "results/strain_segments/tables",
+        "results/plots/snp_blocks.pdf",
