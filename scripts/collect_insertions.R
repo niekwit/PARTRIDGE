@@ -28,9 +28,11 @@
 #      both ends of one inserted element. The site coordinate is the leftmost
 #      of the two dominant junctions (most molecules per LTR end).
 #   2. Across samples: merge sites within --merge-distance bp on the same
-#      strand into one site, then one row per site and sample with read
-#      support, and the number of samples the site occurs in (somatic vs
-#      shared/germline).
+#      strand into one site, keep sites with a uniquely mapped molecule
+#      (MAPQ >= 40) in at least one sample, then one row per site and sample
+#      with read support, and the number of samples the site occurs in
+#      (somatic vs shared/germline). A sample counts towards that number
+#      whether or not its own molecules map uniquely.
 #   3. Join sample metadata, plot, and write the insertion table (input for
 #      calculate_vaf.R) and the audit table (input for manual validation,
 #      collect_evidence.py and 06_cluster_source_coverage.R).
@@ -255,7 +257,12 @@ novel_sites <- function(file) {
   # - nprimes == 2: both the 5' and the 3' LTR terminus are seen, i.e. both
   #   flanks of the inserted element are supported
   # - ndir == 1: all junctions agree on the element's orientation
-  # - max_mapq > 39: at least one molecule maps uniquely (MAPQ >= 40)
+  # - unique_mapq: at least one molecule maps uniquely (MAPQ >= 40). This is
+  #   not a filter here: a site is kept when it is unique in at least one
+  #   sample (see "Merge sites across samples"), and every sample with the
+  #   site counts towards n_mice. Filtering per sample instead made germline
+  #   insertions in poorly mappable sequence (MAPQ ~37 in most mice) look
+  #   somatic in the one mouse where a few reads happened to reach MAPQ 40+.
   # Per group this also records:
   # - dir: orientation of the element (F/R; becomes strand +/- later)
   # - tsd: distance between the dominant 5' and 3' junctions, an estimate of
@@ -273,7 +280,7 @@ novel_sites <- function(file) {
       max_mapq = max(mapq)
     ) |>
     filter(nprimes == 2 & ndir == 1) |>
-    filter(max_mapq > 39) |>
+    mutate(unique_mapq = max_mapq > 39) |>
     left_join(d_dominant, by = "group") |>
     left_join(d_agg, by = "group")
 
@@ -295,7 +302,7 @@ novel_sites <- function(file) {
 # fingerprint; after adding, removing or regenerating a tsv file it is rebuilt
 # automatically. Changes to novel_sites() itself are only detected through
 # CACHE_VERSION: increase it after editing that function.
-CACHE_VERSION <- 2L
+CACHE_VERSION <- 3L
 
 # Resolve the input tsv files (always, also when a cache exists, so the cache
 # can be checked against them)
@@ -388,6 +395,7 @@ d_sample <- d |>
     score = sum(score),
     n = sum(n),
     strand = ifelse(dplyr::first(dir) == "F", "+", "-"),
+    unique_mapq = any(unique_mapq),
     .groups = "drop"
   ) |>
   arrange(seqname, strand, first_bp)
@@ -396,9 +404,11 @@ d_sample <- d |>
 # apart in different samples (e.g. when the dominant junction differs), and
 # would otherwise get different names and not be counted as shared. Sites on
 # the same chromosome and strand whose coordinates differ by at most
-# --merge-distance bp are chained (single linkage) into one site. Its
-# coordinate is the sample coordinate with the most molecules summed over
-# samples (ties: the leftmost). A site is then identified by chromosome +
+# --merge-distance bp are chained (single linkage) into one site. Sites
+# without a uniquely mapped molecule (unique_mapq) in any sample are dropped.
+# The coordinate is the sample coordinate with the most molecules summed over
+# the samples with unique_mapq (ties: the leftmost), so it rests on uniquely
+# mapped evidence. A site is then identified by chromosome +
 # that coordinate (name = "seqname:first_bp"); each sample's own coordinate
 # is kept in sample_first_bp.
 new_site <- c(
@@ -408,8 +418,13 @@ new_site <- c(
     diff(d_sample$first_bp) > opts$merge_distance
 )
 d_sample$site <- cumsum(new_site)[seq_len(nrow(d_sample))]
+d_sample <- d_sample |>
+  group_by(site) |>
+  filter(any(unique_mapq)) |>
+  ungroup()
 
 site_bp <- d_sample |>
+  filter(unique_mapq) |>
   group_by(site, first_bp) |>
   summarise(n = sum(n), .groups = "drop") |>
   arrange(site, desc(n), first_bp) |>
@@ -427,6 +442,7 @@ d_all <- d_sample |>
     score = sum(score),
     n = sum(n),
     sample_first_bp = min(sample_first_bp),
+    unique_mapq = any(unique_mapq),
     .groups = "drop"
   ) |>
   mutate(name = paste0(seqname, ":", first_bp))
