@@ -19,7 +19,7 @@ collect_insertions:
 
 flag_novel_insertions:
   # extra arguments for flag_novel_insertions.py to change the rule thresholds,
-  # e.g. "--min-ltr-len 20 --min-tsd 3 --max-tsd 29 --min-identity 93"
+  # e.g. "--min-ltr-len 20 --max-discordant-frac 0.1 --min-tsd 3 --max-tsd 29 --min-identity 93"
   extra: ""
 
 ervk_qc:

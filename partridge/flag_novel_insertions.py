@@ -49,11 +49,17 @@ Rule 2  Not in a repeat: no RepeatMasker element whose name, class or family
         are listed in "overlapping_repeats" so you can judge whether they are
         "obviously repetitive", the ones that fail the rule in
         "blocking_repeats". NA without --rmsk.
-Rule 3  Concordant LTR start: every clip near the site starts the LTR at the
+Rule 3  Concordant LTR start: the clips near the site start the LTR at the
         same place. A clip whose junction is d bp from the breakpoint (the
         aligner clipped or extended a few bases) is concordant if |d| <=
         --max-shift and, after correcting for d, its first bases next to the
         junction match the consensus (<= 10% mismatches over up to 20 bp).
+        Both sides need clips, and at most --max-discordant-frac (10%) of
+        all clips may be discordant. With hundreds to thousands of clips per
+        site, a few discordant ones are alignment noise (0.1-1% at most
+        sites), so requiring none fails nearly every deep site; published
+        validated sites have up to 8.6%. "--max-discordant-frac 0" restores
+        the strict "no discordant clip" rule.
 Rule 4  TSD: the right breakpoint lies inside or past the left one, so the
         duplicated stretch [left breakpoint, right breakpoint] is between
         --min-tsd and --max-tsd bp (defaults: more than 2, less than 30).
@@ -239,6 +245,13 @@ def parse_args():
         "that match fail the rule ('.' = any repeat; default: %(default)s)",
     )
     p.add_argument("--max-shift", type=int, default=5, help="rule 3")
+    p.add_argument(
+        "--max-discordant-frac",
+        type=float,
+        default=0.1,
+        help="rule 3: largest fraction of discordant clips, inclusive "
+        "(0: none allowed; default: %(default)s)",
+    )
     p.add_argument("--min-tsd", type=int, default=3, help="rule 4, inclusive")
     p.add_argument("--max-tsd", type=int, default=29, help="rule 4, inclusive")
     p.add_argument(
@@ -715,11 +728,19 @@ RULES = [
     (
         "3",
         "rule3_concordant_ltr_start",
-        "Concordant LTR start: every clip near the site starts the LTR at the "
+        "Concordant LTR start: the clips near the site start the LTR at the "
         "same place. A clip whose junction is d bp from the breakpoint is "
         "concordant if |d| <= {max_shift} and, after correcting for d, its "
-        "first bases match the consensus (<= 10% mismatches over up to 20 bp).",
-        [("max_shift", "largest junction shift of a concordant clip, bp")],
+        "first bases match the consensus (<= 10% mismatches over up to 20 bp). "
+        "Both sides need clips, and at most {max_discordant_frac} of all clips "
+        "may be discordant (fraction in 'discordant_frac').",
+        [
+            ("max_shift", "largest junction shift of a concordant clip, bp"),
+            (
+                "max_discordant_frac",
+                "largest fraction of discordant clips (inclusive; 0: none)",
+            ),
+        ],
     ),
     (
         "4",
@@ -895,9 +916,15 @@ def main():
                     res["blocking_repeats"] = ";".join(blocking)
                     res["rule2_not_repetitive"] = not blocking
 
-                res["n_discordant_clips"] = right.n_discordant + left.n_discordant
+                n_discordant = right.n_discordant + left.n_discordant
+                n_clips = len(right.clips) + len(left.clips)
+                res["n_discordant_clips"] = n_discordant
+                res["discordant_frac"] = (
+                    round(n_discordant / n_clips, 4) if n_clips else None
+                )
                 res["rule3_concordant_ltr_start"] = (
-                    bool(right.clips and left.clips) and res["n_discordant_clips"] == 0
+                    bool(right.clips and left.clips)
+                    and n_discordant <= args.max_discordant_frac * n_clips
                 )
 
                 if right.consensus and left.consensus:
