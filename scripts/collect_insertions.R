@@ -603,7 +603,8 @@ openxlsx::write.xlsx(d_all |> inner_join(edf, by = "Expt.ID"), opts$output_xlsx)
 # columns. Its "mouse" column holds the Expt.ID of the sample with the site,
 # not the metadata "mouse" column, or "multi" when the site is found in more
 # than one sample; downstream scripts (collect_evidence.py,
-# 06_cluster_source_coverage.R) use it to find the sample's BAM.
+# 06_cluster_source_coverage.R) use it to find the sample's BAM. "n_mice" is
+# the number of samples with the site (used by plot_inherited_insertions.R).
 openxlsx::write.xlsx(
   d_all |>
     inner_join(edf, by = "Expt.ID") |>
@@ -613,7 +614,7 @@ openxlsx::write.xlsx(
       firstmouse = dplyr::first(Expt.ID)
     ) |>
     mutate(mouse = ifelse(nmice > 1, "multi", as.character(firstmouse))) |>
-    select(name, seqname, strand, first_bp, mouse),
+    select(name, seqname, strand, first_bp, mouse, n_mice = nmice),
   opts$audit_xlsx
 )
 

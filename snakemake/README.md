@@ -90,14 +90,15 @@ One row per sample, with at least these columns:
 | --------- | ---------------------------------------------------------------------------------------------------- |
 | `Expt.ID` | Sample name. Must match the FASTQ file prefix in `reads/`.                                           |
 | `mouse`   | Mouse (animal) identifier. Insertion sites found in more than one mouse are classified as germline. |
+| `genotype` | Genotype of the mouse. Each genotype is one row of `plots/novel_insertions_circos.pdf`; `WT` comes first if present. |
 
-Extra columns (e.g. genotype or tissue) are kept and joined to the aggregated insertions table.
+Extra columns (e.g. tissue) are kept and joined to the aggregated insertions table.
 
 Example:
 
-| mouse | Expt.ID |
-| ----- | ------- |
-| M1    | sampleA |
+| mouse | Expt.ID | genotype |
+| ----- | ------- | -------- |
+| M1    | sampleA | WT       |
 | M2    | sampleB |
 
 #### `config/config.yaml`
@@ -165,6 +166,9 @@ results/
 │   └── multiqc_report.html       # combined QC report (FastQC + samtools stats)
 ├── evidence/
 │   └── {sample}.evidence.fa.gz   # clipped reads and mates per somatic site, for manual review
+├── plots/
+│   ├── novel_insertions_circos.pdf          # circos plot per sample of sites passing rules 1-5
+│   └── inherited_insertions_chromosomes.pdf # inherited (multi) sites over the chromosomes
 └── insertions/
     ├── {sample}.isa.tsv                     # chimeric reads with evidence of an IAP insertion
     ├── aggregated_insertions_table.xlsx     # all novel insertion sites, joined with the metadata
@@ -179,10 +183,12 @@ results/
 | `qc/multiqc_report.html`               | Read quality and alignment statistics for all samples.                                                                                                                      |
 | `insertions/{sample}.isa.tsv`          | Per-sample output of `isa_hmmer2.py`: clipped reads whose soft-clipped sequence matches the IAP HMM.                                                                        |
 | `insertions/aggregated_insertions_table.xlsx` | Novel insertion sites from all samples, with read support per sample and the columns from `metadata.xlsx`. Corresponds to `isa_hmmer2_out.xlsx` in PARTRIDGE.        |
-| `insertions/manual_review_audit_table.xlsx`   | Aggregated view of the insertion sites (site name, chromosome, strand, first base, and the mouse it was found in, or `multi`). Corresponds to `isa.audit.xlsx` in PARTRIDGE. |
+| `insertions/manual_review_audit_table.xlsx`   | Aggregated view of the insertion sites (site name, chromosome, strand, first base, the mouse it was found in, or `multi`, and `n_mice`, the number of samples with the site). Corresponds to `isa.audit.xlsx` in PARTRIDGE. |
 | `insertions/flagged_insertions.xlsx`   | The audit table with the output of `flag_novel_insertions.py`: per site, the result of each manual validation rule (LTR coverage, repeats, concordant LTR start, TSD, source LTR pair found with BLAT), the TSD and candidate source element, and a `possible_novel_insertion` flag for sites that pass all rules. Germline (`multi`) sites are kept but not evaluated. A second sheet, `rules`, explains each rule and lists the parameter values used (set with `flag_novel_insertions: extra` in `config.yaml`). |
 | `insertions/somatic.pdf`               | Dot plot of insertion sites found in a single mouse; colour shows log10 of the number of supporting reads.                                                                  |
 | `insertions/germline.pdf`              | Same plot for sites found in more than one mouse. This file is empty if no germline sites were found.                                                                       |
+| `plots/novel_insertions_circos.pdf`    | One circos plot per sample of the somatic sites in `flagged_insertions.xlsx` that passed all five rules (`possible_novel_insertion`, no rule left unevaluated), coloured by strand, one row per `genotype`. Only autosomes and X are drawn; sites on other contigs are counted in the log. |
+| `plots/inherited_insertions_chromosomes.pdf` | Inherited (`multi`) sites in `flagged_insertions.xlsx` over the chromosomes; the height of each line is the number of samples with the site (`n_mice`). A placeholder page if there are none. |
 | `evidence/{sample}.evidence.fa.gz`     | Per-sample output of `collect_evidence.py` for the somatic sites of that sample: right- and left-clipped sequences and the paired mates of the clipped reads. Germline (`multi`) sites are not included. |
 
 A copy of the Snakemake log of each run is saved to `logs/snakemake/{date}_{time}_snakemake.log`.
