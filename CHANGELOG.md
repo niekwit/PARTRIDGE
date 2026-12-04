@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0 (2026-12-04)
+
+
+### Features
+
+* add circos plot of novel insertions and plot of inherited insertions ([78d0584](https://github.com/niekwit/PARTRIDGE/commit/78d0584be892f85eedfe5866a259ca43b7679edc))
+* add novel insertion flagging, full RepeatMasker BED and bwa-mem2 -Y ([3d12565](https://github.com/niekwit/PARTRIDGE/commit/3d125654002d5247da03b851de1776c75654fa02))
+* add rules sheet to flagged_insertions.xlsx ([f636935](https://github.com/niekwit/PARTRIDGE/commit/f636935852f3bacc348b221e863d37a592ed8191))
+* let rule 3 tolerate up to 10% discordant clips ([4df682f](https://github.com/niekwit/PARTRIDGE/commit/4df682fec5c6b60a646b8cca15bd788935f24702))
+
+
+### Bug Fixes
+
+* count every sample with a site towards n_mice, not only uniquely mapped ones ([a975eed](https://github.com/niekwit/PARTRIDGE/commit/a975eed6d7197f5fe10e2cc363605e8b4bcd28ce))
+* show boolean columns as TRUE/FALSE in flagged_insertions.xlsx ([fbb7c20](https://github.com/niekwit/PARTRIDGE/commit/fbb7c2058a8d3b698fae2f3823d4816566009c82))
+* stop one insertion being split into several sites ([396817e](https://github.com/niekwit/PARTRIDGE/commit/396817e7b45f03a0c5f7fb42b5add3c4818f6719))
+* use the real TSD end in collect_evidence.py headers ([7284c04](https://github.com/niekwit/PARTRIDGE/commit/7284c0427fa75582241a94dff5954b6500f540bb))
+
+
+### Performance Improvements
+
+* process BAMs in parallel in ervk_enrichment_qc.py ([bfe775a](https://github.com/niekwit/PARTRIDGE/commit/bfe775a97ccb7fecff86e6f19391221d2388633f))
+
 ## [1.3.0](https://github.com/snakemake-workflows/snakemake-workflow-template/compare/v1.2.0...v1.3.0) (2026-03-27)
 
 
