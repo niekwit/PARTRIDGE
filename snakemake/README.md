@@ -2,12 +2,14 @@
 
 [![Snakemake](https://img.shields.io/badge/snakemake-≥8.25.5-brightgreen.svg)](https://snakemake.github.io)
 [![GitHub actions status](https://github.com/niekwit/PARTRIDGE/workflows/Tests/badge.svg?branch=main)](https://github.com/niekwit/PARTRIDGE/actions?query=branch%3Amain+workflow%3ATests)
+[![Documentation](https://readthedocs.org/projects/partridge-iap/badge/?version=latest)](https://partridge-iap.readthedocs.io/en/latest/)
 [![Docker Hub](https://img.shields.io/badge/docker-niekwit%2Fpartridge--workflow-blue?logo=docker)](https://hub.docker.com/repository/docker/niekwit/partridge-workflow/general)
 
 A Snakemake workflow that detects novel IAP (intracisternal A-particle) retrotransposon insertions in
 hybridisation-capture enriched, paired-end sequencing data. It wraps the bioinformatic steps 1-3 of
 [PARTRIDGE](https://github.com/jeremydeuel/PARTRIDGE) (Precise Analysis of retroTransposed
-replications of IAPs by deep genomic enrichment) by Jeremy Deuel.
+replications of IAPs by deep genomic enrichment) by Jeremy Deuel. Full documentation:
+<https://partridge-iap.readthedocs.io>.
 
 - [Workflow overview](#workflow-overview)
 - [Usage](#usage)

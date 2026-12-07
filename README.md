@@ -7,6 +7,10 @@ Precise Analysis of retroTransposed replications of IAPs by deep genomic enrichm
 
 by Jeremy Deuel <jeremy.deuel@usz.ch>
 
+[![Documentation](https://readthedocs.org/projects/partridge-iap/badge/?version=latest)](https://partridge-iap.readthedocs.io/en/latest/)
+
+Full documentation: <https://partridge-iap.readthedocs.io>
+
 ## Purpose
 This program is used to analyse IAP driven insertions in hybridisation capture enriched paired-end sequencing data.
 
