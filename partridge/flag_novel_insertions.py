@@ -98,8 +98,24 @@ Rule 5  Source LTR pair: the right-clip consensus followed directly by the
         RepeatMasker ("rmsk") or BLAT. Exact edges matter for step 6, whose
         junction windows are centred on them.
 
+Annotation 6  Strain segment (not a rule, does not change the flag): with
+        --cluster-tests (cluster_tests.tsv from strain_segments.py), a site
+        lies on a strain segment when its sample has a cluster of single-
+        mouse sites on the same chromosome whose span includes the site,
+        with q <= --max-cluster-q (0.05) and odds ratio >= --min-cluster-odds
+        (2). Such a sample carries a chromosome segment from a non-reference
+        strain background there, so the site is probably an inherited IAP
+        polymorphism of that strain rather than a somatic insertion: it can
+        pass rules 1-5 because it is a real insertion. "strain_segment"
+        gives the cluster span with its odds ratio and q, also for clusters
+        below the thresholds; "on_strain_segment" is TRUE for sites in a
+        cluster that meets them. Without --cluster-tests, or when the file
+        does not exist (strain_segments.py writes it only when there are
+        clusters), every site is FALSE.
+
 possible_novel_insertion is TRUE when every evaluated rule passes;
-"failed_rules" and "rules_not_evaluated" say why it is not.
+"failed_rules" and "rules_not_evaluated" say why it is not. It ignores
+annotation 6: filter on "on_strain_segment" as well to count somatic sites.
 
 Output
 ------
@@ -285,6 +301,23 @@ def parse_args():
         help="rule 5: move source edges to RepeatMasker edges within N bp (0: off)",
     )
     p.add_argument("--max-candidates", type=int, default=20, help="listed sources")
+    p.add_argument(
+        "--cluster-tests",
+        help="annotation 6: cluster_tests.tsv from strain_segments.py (a "
+        "missing file means no clusters)",
+    )
+    p.add_argument(
+        "--max-cluster-q",
+        type=float,
+        default=0.05,
+        help="annotation 6: largest cluster q-value (inclusive)",
+    )
+    p.add_argument(
+        "--min-cluster-odds",
+        type=float,
+        default=2.0,
+        help="annotation 6: smallest cluster odds ratio (inclusive)",
+    )
     args = p.parse_args()
     if len(args.bam) != len(args.sample):
         p.error("--bam and --sample need the same number of values")
@@ -780,10 +813,30 @@ RULES = [
         ],
     ),
     (
+        "6 (annotation)",
+        "on_strain_segment",
+        "Strain segment, an annotation that does not change "
+        "possible_novel_insertion: TRUE when the site's sample has a cluster "
+        "of single-mouse sites on the same chromosome whose span includes the "
+        "site (cluster_tests.tsv from strain_segments.py), with q <= "
+        "{max_cluster_q} and odds ratio >= {min_cluster_odds}. The sample then "
+        "carries a segment from a non-reference strain background there, and "
+        "the site is probably an inherited IAP polymorphism of that strain, "
+        "not a somatic insertion. 'strain_segment' gives the cluster span, "
+        "odds ratio and q, also for clusters below the thresholds. FALSE for "
+        "all sites when no cluster file is given or no cluster was found.",
+        [
+            ("cluster_tests", "cluster_tests.tsv (empty or missing: no clusters)"),
+            ("max_cluster_q", "largest cluster q-value (inclusive)"),
+            ("min_cluster_odds", "smallest cluster odds ratio (inclusive)"),
+        ],
+    ),
+    (
         "all",
         "possible_novel_insertion",
         "TRUE when every evaluated rule passes; 'failed_rules' and "
-        "'rules_not_evaluated' say why it is not. Clips are soft clips of at "
+        "'rules_not_evaluated' say why it is not. It ignores annotation 6. "
+        "Clips are soft clips of at "
         "least {min_clip_len} bp whose junction lies within {window} bp of "
         "first_bp. Sites whose 'mouse' matches no sample (e.g. 'multi') are "
         "not evaluated and never flagged.",
@@ -793,6 +846,65 @@ RULES = [
         ],
     ),
 ]
+
+
+def read_clusters(path):
+    """
+    Clusters of single-mouse sites from strain_segments.py.
+
+    Parameters
+    ----------
+    path : str or None
+        cluster_tests.tsv; None or a missing file mean no clusters.
+
+    Returns
+    -------
+    pandas.DataFrame
+        sample, chrom, start, end, odds_ratio, q (possibly empty).
+    """
+    cols = ["sample", "chrom", "start", "end", "odds_ratio", "q"]
+    if not path:
+        return pd.DataFrame(columns=cols)
+    if not os.path.isfile(path):
+        logger.info("%s does not exist: no strain-segment clusters", path)
+        return pd.DataFrame(columns=cols)
+    c = pd.read_csv(path, sep="\t", dtype={"sample": str, "chrom": str})
+    return c[cols]
+
+
+def strain_segment_columns(audit, clusters, args):
+    """
+    Annotation 6 for every audit row (see module docstring).
+
+    Returns
+    -------
+    pandas.DataFrame
+        "strain_segment" (cluster span, odds ratio and q, or "") and
+        "on_strain_segment" (bool), indexed like ``audit``.
+    """
+    seg = pd.Series("", index=audit.index, dtype=object)
+    on = pd.Series(False, index=audit.index, dtype=bool)
+    mouse = audit["mouse"].astype(str)
+    chrom = audit["seqname"].astype(str)
+    pos = audit["first_bp"]
+    for c in clusters.itertuples():
+        hit = (mouse == c.sample) & (chrom == c.chrom)
+        hit &= (pos >= c.start) & (pos <= c.end)
+        if not hit.any():
+            continue
+        seg[hit] = f"{c.chrom}:{c.start}-{c.end} (OR {c.odds_ratio:g}, q {c.q:.2g})"
+        on[hit] = bool(
+            c.q <= args.max_cluster_q and c.odds_ratio >= args.min_cluster_odds
+        )
+    logger.info(
+        "Annotation 6: %d sites in a cluster, %d on a strain segment "
+        "(q <= %g, odds ratio >= %g)",
+        (seg != "").sum(),
+        on.sum(),
+        args.max_cluster_q,
+        args.min_cluster_odds,
+    )
+    return pd.DataFrame({"strain_segment": seg, "on_strain_segment": on})
 
 
 def rules_table(args):
@@ -979,7 +1091,9 @@ def main():
         res["possible_novel_insertion"] = not failed
 
     new = pd.DataFrame.from_dict(results, orient="index").convert_dtypes()
-    out = audit.join(new)
+    out = audit.join(new).join(
+        strain_segment_columns(audit, read_clusters(args.cluster_tests), args)
+    )
     # rows not evaluated (no BAM for their "mouse") are never flagged
     for col in ("evaluated", "possible_novel_insertion"):
         out[col] = out[col].fillna(False).astype(bool)

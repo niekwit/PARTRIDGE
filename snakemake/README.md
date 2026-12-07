@@ -113,7 +113,7 @@ Example:
 | `trim_galore_args`     | Extra arguments passed to Trim Galore.                                                                              | `--illumina -q 20` |
 | `collect_insertions.merge_distance` | Sites in different samples on the same chromosome and strand whose coordinates differ by at most this many bp are merged into one site (`0`: only identical coordinates). | `5` |
 | `flag_novel_insertions.extra` | Extra arguments for `flag_novel_insertions.py`, e.g. to change the rule thresholds (`--min-ltr-len`, `--min-tsd`, `--max-tsd`, `--min-identity`). | `""`               |
-| `strain_segments` | SNP calling and filter settings for the strain-segment detection: `min_mapq`, `min_baseq` (reads and bases used for calling), `min_qual` (SNP QUAL), `min_dp` (reads for a genotype to count), `min_called_frac` and `max_nonref_frac` (a SNP is informative when genotyped in at least this fraction of samples and non-reference in at most this fraction, at least one), `bin_size`, `min_sites` (single-mouse sites on one chromosome that make a cluster) and `site_flank` (SNPs within this many bp of any insertion site are dropped, so that mismatches at insertion junctions are not counted as SNPs). | see `config.yaml` |
+| `strain_segments` | SNP calling and filter settings for the strain-segment detection: `min_mapq`, `min_baseq` (reads and bases used for calling), `min_qual` (SNP QUAL), `min_dp` (reads for a genotype to count), `min_called_frac` and `max_nonref_frac` (a SNP is informative when genotyped in at least this fraction of samples and non-reference in at most this fraction, at least one), `bin_size`, `min_sites` (single-mouse sites on one chromosome that make a cluster), `site_flank` (SNPs within this many bp of any insertion site are dropped, so that mismatches at insertion junctions are not counted as SNPs), and `max_cluster_q` and `min_cluster_odds` (a cluster with q at most and odds ratio at least these values marks its sites `on_strain_segment` in `flagged_insertions.xlsx`). | see `config.yaml` |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC.    | `2`                |
 | `ngs_tracker`          | Optional registration of the run with an NGS Tracker server. Set `enabled: false` to skip it.                      | disabled           |
 
@@ -184,7 +184,7 @@ results/
     ├── {sample}.isa.tsv                     # chimeric reads with evidence of an IAP insertion
     ├── aggregated_insertions_table.xlsx     # all novel insertion sites, joined with the metadata
     ├── manual_review_audit_table.xlsx       # one row per insertion site, for manual review
-    ├── flagged_insertions.xlsx              # audit table with automated rule 1-5 checks and flag
+    ├── flagged_insertions.xlsx              # audit table with rule 1-5 checks, flag and strain segment
     ├── somatic.pdf                          # sites found in a single mouse
     └── germline.pdf                         # sites found in more than one mouse
 ```
@@ -195,7 +195,7 @@ results/
 | `insertions/{sample}.isa.tsv`          | Per-sample output of `isa_hmmer2.py`: clipped reads whose soft-clipped sequence matches the IAP HMM.                                                                        |
 | `insertions/aggregated_insertions_table.xlsx` | Novel insertion sites from all samples, with read support per sample and the columns from `metadata.xlsx`. Corresponds to `isa_hmmer2_out.xlsx` in PARTRIDGE.        |
 | `insertions/manual_review_audit_table.xlsx`   | Aggregated view of the insertion sites (site name, chromosome, strand, first base, the mouse it was found in, or `multi`, and `n_mice`, the number of samples with the site). Corresponds to `isa.audit.xlsx` in PARTRIDGE. |
-| `insertions/flagged_insertions.xlsx`   | The audit table with the output of `flag_novel_insertions.py`: per site, the result of each manual validation rule (LTR coverage, repeats, concordant LTR start, TSD, source LTR pair found with BLAT), the TSD and candidate source element, and a `possible_novel_insertion` flag for sites that pass all rules. Germline (`multi`) sites are kept but not evaluated. A second sheet, `rules`, explains each rule and lists the parameter values used (set with `flag_novel_insertions: extra` in `config.yaml`). |
+| `insertions/flagged_insertions.xlsx`   | The audit table with the output of `flag_novel_insertions.py`: per site, the result of each manual validation rule (LTR coverage, repeats, concordant LTR start, TSD, source LTR pair found with BLAT), the TSD and candidate source element, and a `possible_novel_insertion` flag for sites that pass all rules. Annotation 6, `on_strain_segment`, is TRUE for sites in a cluster of single-mouse sites that lies on a non-reference strain segment of their sample (`cluster_tests.tsv`, thresholds `max_cluster_q` and `min_cluster_odds`); `strain_segment` gives the cluster span, odds ratio and q. These sites are probably inherited, not somatic, but can pass rules 1-5, so the annotation does not change `possible_novel_insertion`. Germline (`multi`) sites are kept but not evaluated. A second sheet, `rules`, explains each rule and lists the parameter values used (set with `flag_novel_insertions: extra` in `config.yaml`). |
 | `insertions/somatic.pdf`               | Dot plot of insertion sites found in a single mouse; colour shows log10 of the number of supporting reads.                                                                  |
 | `insertions/germline.pdf`              | Same plot for sites found in more than one mouse. This file is empty if no germline sites were found.                                                                       |
 | `plots/novel_insertions_circos.pdf`    | One circos plot per sample of the somatic sites in `flagged_insertions.xlsx` that passed all five rules (`possible_novel_insertion`, no rule left unevaluated), coloured by strand, one row per `genotype`. Only autosomes and X are drawn; sites on other contigs are counted in the log. |
@@ -211,7 +211,8 @@ A copy of the Snakemake log of each run is saved to `logs/snakemake/{date}_{time
 ## After the workflow: manual review
 
 Before treating single-mouse sites as somatic, check `plots/snp_blocks.pdf` and
-`strain_segments/tables/cluster_tests.tsv`. A cluster of single-mouse sites on a segment from
+`strain_segments/tables/cluster_tests.tsv`; sites in significant clusters are marked
+`on_strain_segment` in `flagged_insertions.xlsx`. A cluster of single-mouse sites on a segment from
 another strain background (raised heterozygous SNP fraction in that sample only) is most likely a
 set of inherited IAP polymorphisms of that strain, which are absent from the reference genome and
 from the other mice. Germline-level read support (similar to the sample's shared sites) points the

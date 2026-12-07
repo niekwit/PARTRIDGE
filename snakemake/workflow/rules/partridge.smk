@@ -132,7 +132,10 @@ rule fa_to_twobit:
 # somatic site in the audit table and flags sites that pass all of them as
 # possible novel insertions. No site is removed; germline ("multi") sites are
 # kept but not evaluated. The flag is a pre-screen for manual validation, not
-# a replacement for it.
+# a replacement for it. Annotation 6 (on_strain_segment) marks sites in a
+# cluster on a non-reference strain segment (rules/strain_segments.smk), so
+# that rule runs first; cluster_tests.tsv is missing when there are no
+# clusters, which the script reads as none.
 rule flag_novel_insertions:
     input:
         audit="results/insertions/manual_review_audit_table.xlsx",
@@ -142,12 +145,15 @@ rule flag_novel_insertions:
         fai=f"{genome_resources.fasta}.fai",
         twobit=genome_resources.twobit,
         rmsk=genome_resources.repeat_mask_bed,
+        strain_segments="results/strain_segments/tables",
     output:
         "results/insertions/flagged_insertions.xlsx",
     params:
         script=os.path.join(PARTRIDGE_DIR, "partridge/flag_novel_insertions.py"),
         samples=SAMPLES,
         extra=config["flag_novel_insertions"]["extra"],
+        max_cluster_q=STRAIN_SEGMENTS["max_cluster_q"],
+        min_cluster_odds=STRAIN_SEGMENTS["min_cluster_odds"],
     log:
         "logs/partridge/flag_novel_insertions.log",
     conda:
@@ -160,5 +166,8 @@ rule flag_novel_insertions:
         "--genome {input.fasta} "
         "--blat-db {input.twobit} "
         "--rmsk {input.rmsk} "
+        "--cluster-tests {input.strain_segments}/cluster_tests.tsv "
+        "--max-cluster-q {params.max_cluster_q} "
+        "--min-cluster-odds {params.min_cluster_odds} "
         "--output {output} "
         "{params.extra} > {log} 2>&1"

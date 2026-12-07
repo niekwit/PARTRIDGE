@@ -42,6 +42,8 @@ STRAIN_SEGMENTS = {
     "bin_size": 5000000,
     "min_sites": 5,
     "site_flank": 1000,
+    "max_cluster_q": 0.05,
+    "min_cluster_odds": 2,
     **config.get("strain_segments", {}),
 }
 
