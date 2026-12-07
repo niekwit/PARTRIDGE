@@ -3,7 +3,8 @@
 
 # One circos plot per sample of the somatic sites that passed all five
 # manual validation rules, one row of plots per genotype (metadata column
-# "genotype")
+# "genotype"). config.yaml plots: circos_include_strain_segment false leaves
+# out sites on a non-reference strain segment (on_strain_segment).
 rule plot_novel_insertions_circos:
     input:
         flagged="results/insertions/flagged_insertions.xlsx",
@@ -13,6 +14,9 @@ rule plot_novel_insertions_circos:
         "results/plots/novel_insertions_circos.pdf",
     params:
         script=os.path.join(PARTRIDGE_DIR, "scripts/plot_novel_insertions_circos.R"),
+        include_strain_segment=str(
+            bool(config.get("plots", {}).get("circos_include_strain_segment", True))
+        ).upper(),
     log:
         "logs/plots/plot_novel_insertions_circos.log",
     conda:
@@ -22,6 +26,7 @@ rule plot_novel_insertions_circos:
         "--flagged-xlsx {input.flagged} "
         "--metadata {input.metadata} "
         "--fai {input.fai} "
+        "--include-strain-segment {params.include_strain_segment} "
         "--output {output} > {log} 2>&1"
 
 

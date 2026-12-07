@@ -4,7 +4,9 @@
 # flag_novel_insertions.py flagged as possible novel insertions (all five
 # manual validation rules evaluated and passed), with one row of plots per
 # genotype. Sites are drawn on the primary chromosomes (autosomes and X) and
-# coloured by strand.
+# coloured by strand. With --include-strain-segment FALSE, sites marked
+# "on_strain_segment" (annotation 6: in a cluster on a non-reference strain
+# segment of their sample, probably inherited) are left out.
 #
 # Input:
 #   --flagged-xlsx  flag_novel_insertions.py output (sheet "insertions"). Its
@@ -35,18 +37,26 @@ usage <- paste(
   "                          genotype)",
   "  --reference-genotype G  Genotype drawn in the first row, if present",
   "                          (default: WT)",
+  "  --include-strain-segment TRUE|FALSE",
+  "                          Draw sites marked on_strain_segment (default:",
+  "                          TRUE)",
   sep = "\n"
 )
 
 parse_args <- function(argv) {
-  opts <- list(genotype_column = "genotype", reference_genotype = "WT")
+  opts <- list(
+    genotype_column = "genotype",
+    reference_genotype = "WT",
+    include_strain_segment = "TRUE"
+  )
   keys <- c(
     "--flagged-xlsx",
     "--metadata",
     "--fai",
     "--output",
     "--genotype-column",
-    "--reference-genotype"
+    "--reference-genotype",
+    "--include-strain-segment"
   )
   i <- 1
   while (i <= length(argv)) {
@@ -77,6 +87,10 @@ parse_args <- function(argv) {
       ),
       call. = FALSE
     )
+  }
+  opts$include_strain_segment <- as.logical(opts$include_strain_segment)
+  if (is.na(opts$include_strain_segment)) {
+    stop("--include-strain-segment must be TRUE or FALSE", call. = FALSE)
   }
   opts
 }
@@ -134,6 +148,23 @@ passed <- subset(
     as.logical(possible_novel_insertion) %in% TRUE &
     (is.na(rules_not_evaluated) | rules_not_evaluated == "")
 )
+if (!opts$include_strain_segment) {
+  if (!"on_strain_segment" %in% names(passed)) {
+    stop(
+      sprintf(
+        "--include-strain-segment FALSE needs column on_strain_segment in %s",
+        opts$flagged_xlsx
+      ),
+      call. = FALSE
+    )
+  }
+  on_segment <- as.logical(passed$on_strain_segment) %in% TRUE
+  message(sprintf(
+    "%d passing site(s) on a strain segment are not drawn",
+    sum(on_segment)
+  ))
+  passed <- passed[!on_segment, ]
+}
 off_chrom <- sum(!passed$seqname %in% chrom_levels)
 if (off_chrom > 0) {
   message(sprintf(
@@ -335,7 +366,10 @@ for (g in genotype_levels) {
 }
 
 mtext(
-  "Novel retroviral insertion sites (passed rules 1-5)",
+  paste0(
+    "Novel retroviral insertion sites (passed rules 1-5",
+    if (opts$include_strain_segment) ")" else ", not on a strain segment)"
+  ),
   side = 3,
   outer = TRUE,
   cex = 1.3,

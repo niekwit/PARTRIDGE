@@ -22,6 +22,11 @@ flag_novel_insertions:
   # e.g. "--min-ltr-len 20 --max-discordant-frac 0.1 --min-tsd 3 --max-tsd 29 --min-identity 93"
   extra: ""
 
+plots:
+  # draw sites on a non-reference strain segment (flagged_insertions.xlsx
+  # on_strain_segment, probably inherited) in novel_insertions_circos.pdf
+  circos_include_strain_segment: true
+
 strain_segments:
   # Detection of chromosome segments from a non-reference strain background
   # (joint SNP calling in all samples). Single-mouse insertion sites that
