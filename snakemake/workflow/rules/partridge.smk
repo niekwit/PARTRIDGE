@@ -154,6 +154,7 @@ rule flag_novel_insertions:
         extra=config["flag_novel_insertions"]["extra"],
         max_cluster_q=STRAIN_SEGMENTS["max_cluster_q"],
         min_cluster_odds=STRAIN_SEGMENTS["min_cluster_odds"],
+        min_density_fold=STRAIN_SEGMENTS["min_density_fold"],
     log:
         "logs/partridge/flag_novel_insertions.log",
     conda:
@@ -169,5 +170,6 @@ rule flag_novel_insertions:
         "--cluster-tests {input.strain_segments}/cluster_tests.tsv "
         "--max-cluster-q {params.max_cluster_q} "
         "--min-cluster-odds {params.min_cluster_odds} "
+        "--min-density-fold {params.min_density_fold} "
         "--output {output} "
         "{params.extra} > {log} 2>&1"

@@ -41,10 +41,13 @@ strain_segments:
   min_sites: 5 # single-mouse sites on one chromosome that make a cluster
   site_flank: 1000 # drop SNPs within this many bp of any insertion site
   # flagged_insertions.xlsx "on_strain_segment" (annotation 6): a site lies on
-  # a strain segment when its sample's cluster has q <= max_cluster_q and
-  # odds ratio >= min_cluster_odds
+  # a strain segment when its sample's cluster has SNP q <= max_cluster_q and
+  # either odds ratio >= min_cluster_odds, or a site density at least
+  # min_density_fold times the sample's genome-wide density (density q <=
+  # max_cluster_q)
   max_cluster_q: 0.05
   min_cluster_odds: 2
+  min_density_fold: 10
 
 ervk_qc:
   max_mismatches: 2 # maximum edit distance (NM tag) for a read to count as fully matching the reference

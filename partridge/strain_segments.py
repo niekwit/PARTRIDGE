@@ -22,6 +22,10 @@ Input
                (columns Expt.ID, seqname, first_bp, n, n_mice)
 --exclude-bed  RepeatMasker BED; SNPs inside repeats are dropped (in capture
                data most of them are paralogue noise)
+--fai          FASTA index of the genome; chromosome lengths for the site-
+               density test (without it the test is skipped)
+--chroms       chromosomes of the genome size in the density test (default:
+               the chromosomes in the VCF)
 
 SNP filter
 ----------
@@ -53,6 +57,18 @@ cluster_tests.tsv      only written when there are clusters: per sample and
                        (statsmodels). A large odds ratio and small q mean the
                        cluster lies on a segment from another background,
                        i.e. its insertions are probably inherited.
+                       Site density: whether the sample's single-mouse sites
+                       are denser in the span than across its genome. The
+                       span is set by its first and last site, so the other
+                       k - 2 of the cluster's k sites are tested against the
+                       sample's other n - 2 single-mouse sites (on --chroms)
+                       with a one-sided binomial test (scipy), success
+                       probability = span / genome size; density_fold is
+                       ((k - 2) / (n - 2)) / (span / genome size), with BH
+                       q-values across clusters. Somatic insertions are
+                       expected to be spread over the genome; a dense cluster
+                       with even a weak SNP signal points to a segment from a
+                       strain close to the reference (few SNPs).
 """
 
 import argparse
@@ -65,7 +81,7 @@ from io import StringIO
 
 import numpy as np
 import pandas as pd
-from scipy.stats import fisher_exact
+from scipy.stats import binomtest, fisher_exact
 from statsmodels.stats.multitest import multipletests
 
 logger = logging.getLogger("strain_segments")
@@ -83,6 +99,13 @@ def parse_args():
     p.add_argument("--aggregated", required=True, help="aggregated insertions xlsx")
     p.add_argument("--exclude-bed", help="RepeatMasker BED (SNPs inside are dropped)")
     p.add_argument("--outdir", required=True)
+    p.add_argument("--fai", help="FASTA index (chromosome lengths, density test)")
+    p.add_argument(
+        "--chroms",
+        nargs="+",
+        help="chromosomes of the genome size in the density test (default: "
+        "those in the VCF)",
+    )
     p.add_argument("--bcftools", default="bcftools")
     p.add_argument("--min-qual", type=float, default=50)
     p.add_argument("--min-dp", type=int, default=8)
@@ -221,14 +244,35 @@ def bin_table(pos, code, samples, bin_size):
     return out
 
 
-def cluster_tests(single, pos, code, samples, min_sites):
-    """Fisher's exact test per cluster of single-mouse sites (see docstring)."""
+def density_test(k, n, span, genome_size):
+    """
+    One-sided binomial test of the cluster's site density (see docstring).
+
+    Returns
+    -------
+    tuple of float
+        (density_fold, p); (nan, 1.0) when there are no sites to test.
+    """
+    if genome_size is None or n <= 2:
+        return np.nan, 1.0
+    frac = max(span, 1) / genome_size
+    res = binomtest(k - 2, n - 2, frac, alternative="greater")
+    return ((k - 2) / (n - 2)) / frac, res.pvalue
+
+
+def cluster_tests(single, pos, code, samples, min_sites, genome_size=None):
+    """
+    Fisher's exact test of the SNPs and binomial test of the site density per
+    cluster of single-mouse sites (see docstring). ``single`` holds the sites
+    on the chromosomes of ``genome_size`` only.
+    """
     clusters = (
         single.groupby(["sample", "chrom"])["first_bp"]
         .agg(single_mouse_sites="size", start="min", end="max")
         .reset_index()
     )
     clusters = clusters[clusters["single_mouse_sites"] >= min_sites]
+    sample_sites = single.groupby("sample").size()
     rows = []
     chrom = pos["chrom"].to_numpy()
     p = pos["pos"].to_numpy()
@@ -256,6 +300,10 @@ def cluster_tests(single, pos, code, samples, min_sites):
                 alternative="greater",
             )
             odds, pval = res.statistic, res.pvalue
+        n_sites = int(sample_sites[c.sample])
+        fold, dens_p = density_test(
+            c.single_mouse_sites, n_sites, c.end - c.start, genome_size
+        )
         rows.append(
             {
                 "sample": c.sample,
@@ -273,11 +321,16 @@ def cluster_tests(single, pos, code, samples, min_sites):
                 ),
                 "odds_ratio": round(odds, 2) if not np.isnan(odds) else np.nan,
                 "p": pval,
+                "sample_single_mouse_sites": n_sites,
+                "density_fold": round(fold, 1) if not np.isnan(fold) else np.nan,
+                "density_p": dens_p,
             }
         )
     out = pd.DataFrame(rows)
     if len(out):
+        out.insert(out.columns.get_loc("p") + 1, "q", 0.0)
         out["q"] = multipletests(out["p"], method="fdr_bh")[1]
+        out["density_q"] = multipletests(out["density_p"], method="fdr_bh")[1]
     return out
 
 
@@ -292,6 +345,18 @@ def main():
     all_sites = a.assign(chrom=a["seqname"].astype(str))[["chrom", "first_bp"]]
 
     pos, code, samples = read_genotypes(args)
+    chroms = set(args.chroms) if args.chroms else set(pos["chrom"])
+    genome_size = None
+    if args.fai:
+        fai = pd.read_csv(
+            args.fai, sep="\t", header=None, usecols=[0, 1], dtype={0: str}
+        )
+        genome_size = int(fai.loc[fai[0].isin(chroms), 1].sum())
+        logger.info(
+            "Genome size for the density test: %d bp on %d chromosomes",
+            genome_size,
+            len(chroms),
+        )
     logger.info("%d biallelic SNPs pass QUAL/repeat filters", len(pos))
     near = near_sites(pos, all_sites, args.site_flank)
     keep = informative(code, args) & ~near
@@ -313,7 +378,14 @@ def main():
         os.path.join(args.outdir, "single_mouse_sites.tsv"), sep="\t", index=False
     )
 
-    tests = cluster_tests(single, pos, code, samples, args.min_sites)
+    tests = cluster_tests(
+        single[single["chrom"].isin(chroms)],
+        pos,
+        code,
+        samples,
+        args.min_sites,
+        genome_size,
+    )
     out = os.path.join(args.outdir, "cluster_tests.tsv")
     if len(tests):
         tests.to_csv(out, sep="\t", index=False)

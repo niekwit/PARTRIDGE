@@ -101,14 +101,19 @@ Rule 5  Source LTR pair: the right-clip consensus followed directly by the
 Annotation 6  Strain segment (not a rule, does not change the flag): with
         --cluster-tests (cluster_tests.tsv from strain_segments.py), a site
         lies on a strain segment when its sample has a cluster of single-
-        mouse sites on the same chromosome whose span includes the site,
-        with q <= --max-cluster-q (0.05) and odds ratio >= --min-cluster-odds
-        (2). Such a sample carries a chromosome segment from a non-reference
+        mouse sites on the same chromosome whose span includes the site, and
+        the cluster's SNP test has q <= --max-cluster-q (0.05) with either
+          - odds ratio >= --min-cluster-odds (2): a clear SNP block, or
+          - a site density in the span at least --min-density-fold (10)
+            times the sample's genome-wide density, with density q <=
+            --max-cluster-q: densely clustered sites with a weaker SNP
+            signal, as on a segment from a strain close to the reference.
+        Such a sample carries a chromosome segment from a non-reference
         strain background there, so the site is probably an inherited IAP
         polymorphism of that strain rather than a somatic insertion: it can
         pass rules 1-5 because it is a real insertion. "strain_segment"
-        gives the cluster span with its odds ratio and q, also for clusters
-        below the thresholds; "on_strain_segment" is TRUE for sites in a
+        gives the cluster span with its odds ratio, q and density fold, also
+        for clusters below the thresholds; "on_strain_segment" is TRUE for sites in a
         cluster that meets them. Without --cluster-tests, or when the file
         does not exist (strain_segments.py writes it only when there are
         clusters), every site is FALSE.
@@ -317,6 +322,13 @@ def parse_args():
         type=float,
         default=2.0,
         help="annotation 6: smallest cluster odds ratio (inclusive)",
+    )
+    p.add_argument(
+        "--min-density-fold",
+        type=float,
+        default=10.0,
+        help="annotation 6: smallest site-density fold of a cluster with an "
+        "odds ratio below --min-cluster-odds (inclusive)",
     )
     args = p.parse_args()
     if len(args.bam) != len(args.sample):
@@ -818,17 +830,27 @@ RULES = [
         "Strain segment, an annotation that does not change "
         "possible_novel_insertion: TRUE when the site's sample has a cluster "
         "of single-mouse sites on the same chromosome whose span includes the "
-        "site (cluster_tests.tsv from strain_segments.py), with q <= "
-        "{max_cluster_q} and odds ratio >= {min_cluster_odds}. The sample then "
+        "site (cluster_tests.tsv from strain_segments.py), and the cluster's "
+        "SNP test has q <= {max_cluster_q} with either odds ratio >= "
+        "{min_cluster_odds}, or a site density at least {min_density_fold} "
+        "times the sample's genome-wide density (density_fold) with density "
+        "q <= {max_cluster_q}. The second path catches densely clustered "
+        "sites with a weak SNP signal, e.g. a segment from a strain close to "
+        "the reference. The sample then "
         "carries a segment from a non-reference strain background there, and "
         "the site is probably an inherited IAP polymorphism of that strain, "
         "not a somatic insertion. 'strain_segment' gives the cluster span, "
-        "odds ratio and q, also for clusters below the thresholds. FALSE for "
+        "odds ratio, q and density fold, also for clusters below the "
+        "thresholds. FALSE for "
         "all sites when no cluster file is given or no cluster was found.",
         [
             ("cluster_tests", "cluster_tests.tsv (empty or missing: no clusters)"),
             ("max_cluster_q", "largest cluster q-value (inclusive)"),
             ("min_cluster_odds", "smallest cluster odds ratio (inclusive)"),
+            (
+                "min_density_fold",
+                "smallest site-density fold when the odds ratio is lower",
+            ),
         ],
     ),
     (
@@ -860,16 +882,19 @@ def read_clusters(path):
     Returns
     -------
     pandas.DataFrame
-        sample, chrom, start, end, odds_ratio, q (possibly empty).
+        sample, chrom, start, end, odds_ratio, q, density_fold, density_q
+        (possibly empty; the density columns are NaN in files written
+        without the density test).
     """
     cols = ["sample", "chrom", "start", "end", "odds_ratio", "q"]
+    cols += ["density_fold", "density_q"]
     if not path:
         return pd.DataFrame(columns=cols)
     if not os.path.isfile(path):
         logger.info("%s does not exist: no strain-segment clusters", path)
         return pd.DataFrame(columns=cols)
     c = pd.read_csv(path, sep="\t", dtype={"sample": str, "chrom": str})
-    return c[cols]
+    return c.reindex(columns=cols)
 
 
 def strain_segment_columns(audit, clusters, args):
@@ -892,17 +917,24 @@ def strain_segment_columns(audit, clusters, args):
         hit &= (pos >= c.start) & (pos <= c.end)
         if not hit.any():
             continue
-        seg[hit] = f"{c.chrom}:{c.start}-{c.end} (OR {c.odds_ratio:g}, q {c.q:.2g})"
-        on[hit] = bool(
-            c.q <= args.max_cluster_q and c.odds_ratio >= args.min_cluster_odds
+        seg[hit] = (
+            f"{c.chrom}:{c.start}-{c.end} (OR {c.odds_ratio:g}, q {c.q:.2g}, "
+            f"density {c.density_fold:g}x)"
         )
+        snp_block = c.odds_ratio >= args.min_cluster_odds
+        dense = (
+            c.density_q <= args.max_cluster_q
+            and c.density_fold >= args.min_density_fold
+        )
+        on[hit] = bool(c.q <= args.max_cluster_q and (snp_block or dense))
     logger.info(
         "Annotation 6: %d sites in a cluster, %d on a strain segment "
-        "(q <= %g, odds ratio >= %g)",
+        "(q <= %g, odds ratio >= %g or density >= %gx)",
         (seg != "").sum(),
         on.sum(),
         args.max_cluster_q,
         args.min_cluster_odds,
+        args.min_density_fold,
     )
     return pd.DataFrame({"strain_segment": seg, "on_strain_segment": on})
 

@@ -60,6 +60,7 @@ rule strain_segments:
         tbi="results/strain_segments/snps.vcf.gz.tbi",
         aggregated="results/insertions/aggregated_insertions_table.xlsx",
         rmsk=genome_resources.repeat_mask_bed,
+        fai=f"{genome_resources.fasta}.fai",
     output:
         directory("results/strain_segments/tables"),
     params:
@@ -71,6 +72,7 @@ rule strain_segments:
         bin_size=STRAIN_SEGMENTS["bin_size"],
         min_sites=STRAIN_SEGMENTS["min_sites"],
         site_flank=STRAIN_SEGMENTS["site_flank"],
+        chroms=SNP_CHROMS,
     log:
         "logs/strain_segments/strain_segments.log",
     conda:
@@ -80,6 +82,8 @@ rule strain_segments:
         "--vcf {input.vcf} "
         "--aggregated {input.aggregated} "
         "--exclude-bed {input.rmsk} "
+        "--fai {input.fai} "
+        "--chroms {params.chroms} "
         "--min-qual {params.min_qual} "
         "--min-dp {params.min_dp} "
         "--min-called-frac {params.min_called_frac} "

@@ -44,6 +44,7 @@ STRAIN_SEGMENTS = {
     "site_flank": 1000,
     "max_cluster_q": 0.05,
     "min_cluster_odds": 2,
+    "min_density_fold": 10,
     **config.get("strain_segments", {}),
 }
 

@@ -78,4 +78,4 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 | `bin_size` | Bin size (bp) of `snp_bins.tsv` and `snp_blocks.pdf`. | `5000000` |
 | `min_sites` | Single-animal sites on one chromosome of one sample that make a cluster. | `5` |
 | `site_flank` | SNPs within this many bp of any insertion site are dropped, so mismatches at insertion junctions are not counted as SNPs. | `1000` |
-| `max_cluster_q`, `min_cluster_odds` | A cluster with q at most and odds ratio at least these values marks its sites `on_strain_segment`. | `0.05`, `2` |
+| `max_cluster_q`, `min_cluster_odds`, `min_density_fold` | A cluster marks its sites `on_strain_segment` when its SNP q is at most `max_cluster_q` and either its odds ratio is at least `min_cluster_odds`, or its site density is at least `min_density_fold` times the sample's genome-wide density (density q at most `max_cluster_q`). See [Strain segments](strain_segments.md#method). | `0.05`, `2`, `10` |
