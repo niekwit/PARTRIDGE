@@ -65,8 +65,9 @@
 #     script, `virus.gr - 25` shrinks the range instead of shifting it, so its
 #     left window was start + 25 .. start + 75, entirely inside the 5' LTR,
 #     and never tested the 5' junction (the right window was correct). On
-#     test_data this changes the source coverage from 287 to 191, and the
-#     README example VAF from 6/287 = 2.1% to 6/191 = 3.1%.
+#     test_data this changes the source coverage from 287 to 191 (187 with
+#     the read-end fix below), and the README example VAF from 6/287 = 2.1%
+#     to 6/187 = 3.2%.
 #   - all paths are arguments; sources are taken from the audit table instead
 #     of a hard-coded list
 #   - BAMs are found by "<Expt.ID>.bam" (the old pattern "^\w+\.bam$" missed
@@ -82,6 +83,9 @@
 #   - an empty (NA) classification counts as not validated instead of
 #     raising an error
 #   - coverage of each source/sample pair is computed once
+#   - a read ends at its last aligned base; the old script made each read
+#     one base longer (end = POS + reference length), so a read ending one
+#     base short of a window was counted as spanning it
 #
 # Requires samtools on PATH (or --samtools).
 
@@ -123,6 +127,8 @@ usage <- paste(
   "  --samtools PATH           samtools executable (default: samtools)",
   "  --max-source-width N      Sources wider than N bp get NA coverage",
   "                            (default: 10000)",
+  "  --threads N               Count source/sample pairs in N processes",
+  "                            (default: 1)",
   "",
   "  -h, --help          Show this help message",
   sep = "\n"
@@ -134,7 +140,8 @@ parse_args <- function(argv) {
     samtools = "samtools",
     max_source_width = "10000",
     classification_column = "classification",
-    include_multi = FALSE
+    include_multi = FALSE,
+    threads = "1"
   )
   i <- 1
   require_value <- function(key) {
@@ -149,7 +156,8 @@ parse_args <- function(argv) {
     "--source-table-xlsx" = "source_table_xlsx",
     "--samtools" = "samtools",
     "--max-source-width" = "max_source_width",
-    "--classification-column" = "classification_column"
+    "--classification-column" = "classification_column",
+    "--threads" = "threads"
   )
   while (i <= length(argv)) {
     key <- argv[i]
@@ -207,6 +215,10 @@ if (!is.null(opts$bam_dir) && length(opts$bam) > 0) {
 max_source_width <- suppressWarnings(as.numeric(opts$max_source_width))
 if (is.na(max_source_width) || max_source_width <= 0) {
   stop("--max-source-width must be a positive number", call. = FALSE)
+}
+threads <- suppressWarnings(as.integer(opts$threads))
+if (is.na(threads) || threads < 1) {
+  stop("--threads must be a positive integer", call. = FALSE)
 }
 if (!nzchar(Sys.which(opts$samtools))) {
   stop(sprintf("samtools not found: %s", opts$samtools), call. = FALSE)
@@ -443,7 +455,8 @@ get_source_coverage <- function(region, bam) {
 
   reads <- GRanges(
     field(3),
-    IRanges(start = pos, end = pos + cigar_ref_length(cigar)),
+    # inclusive end: the last aligned reference base
+    IRanges(start = pos, end = pos + cigar_ref_length(cigar) - 1),
     barcode = read_barcodes(rname, flag, seq)
   )
   reads <- reads[mapq >= MIN_MAPQ]
@@ -488,14 +501,40 @@ pairs <- bind_rows(
 ) |>
   distinct()
 
-pairs$coverage <- NA_real_
-for (k in seq_len(nrow(pairs))) {
+# Pairs are independent: count them in --threads forked processes. Warnings
+# of a forked process would be lost, so they are passed on as messages.
+message(sprintf(
+  "Counting %d source/sample pair(s) in %d process(es)",
+  nrow(pairs),
+  threads
+))
+count_pair <- function(k) {
   message(sprintf("Source %s in %s", pairs$source[k], pairs$Expt.ID[k]))
-  pairs$coverage[k] <- get_source_coverage(
-    pairs$source[k],
-    bam_files[[pairs$Expt.ID[k]]]
+  withCallingHandlers(
+    get_source_coverage(pairs$source[k], bam_files[[pairs$Expt.ID[k]]]),
+    warning = function(w) {
+      message("Warning: ", conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
   )
 }
+counts <- parallel::mclapply(
+  seq_len(nrow(pairs)),
+  count_pair,
+  mc.cores = threads
+)
+failed <- vapply(counts, inherits, logical(1), "try-error")
+if (any(failed)) {
+  stop(
+    sprintf(
+      "Counting failed for %d pair(s), first: %s",
+      sum(failed),
+      conditionMessage(attr(counts[[which(failed)[1]]], "condition"))
+    ),
+    call. = FALSE
+  )
+}
+pairs$coverage <- as.numeric(unlist(counts))
 
 coverage_of <- function(source, sample) {
   pairs$coverage[match(

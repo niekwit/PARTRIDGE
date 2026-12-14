@@ -196,6 +196,8 @@ rule source_coverage:
         "logs/partridge/source_coverage.log",
     conda:
         "../envs/partridge.yaml"
+    # one process per source/sample pair at a time
+    threads: 8
     params:
         script=os.path.join(PARTRIDGE_DIR, "scripts/cluster_source_coverage.R"),
         classification_column=VAF["classification_column"],
@@ -206,6 +208,7 @@ rule source_coverage:
         "--audit-xlsx {input.sites} "
         "--classification-column {params.classification_column} "
         "{params.include_multi} "
+        "--threads {threads} "
         "--output-xlsx {output.table} "
         "--source-table-xlsx {output.per_sample} > {log} 2>&1"
 

@@ -99,11 +99,11 @@ vaf <- audit |>
     )
   )
 
-ci <- t(mapply(
-  vaf_ci,
-  vaf$n,
-  vaf$source_coverage,
-  MoreArgs = list(conf_level = opts$conf_level)
+# vapply keeps two columns when there are no rows (mapply would not)
+ci <- t(vapply(
+  seq_len(nrow(vaf)),
+  function(i) vaf_ci(vaf$n[i], vaf$source_coverage[i], opts$conf_level),
+  numeric(2)
 ))
 vaf$vaf_ci_lower <- ci[, 1]
 vaf$vaf_ci_upper <- ci[, 2]

@@ -67,5 +67,5 @@ Rscript partridge/calculate_vaf.R --insertions test_data/isa_hmmer2_out.xlsx \
   --source-coverage test_data/isa.audit.source_coverage.xlsx --output test_data/isa.vaf.xlsx
 ```
 
-The source coverage is 191 molecules and the insertion has 6, so the estimated allele frequency is
-6/191 = 3.1% (95% CI 1.1-7.0%).
+The source coverage is 187 molecules and the insertion has 6, so the estimated allele frequency is
+6/187 = 3.2% (95% CI 1.2-7.1%).
