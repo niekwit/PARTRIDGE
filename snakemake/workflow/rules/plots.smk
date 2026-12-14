@@ -56,7 +56,9 @@ rule plot_inherited_insertions:
 # sites should look like them and somatic insertions lie well below
 rule plot_vaf:
     input:
-        "results/vaf/vaf.xlsx",
+        vaf="results/vaf/vaf.xlsx",
+        # on_strain_segment, when the VAF site table lacks it
+        flagged="results/insertions/flagged_insertions.xlsx",
     output:
         "results/plots/vaf.pdf",
     log:
@@ -67,5 +69,6 @@ rule plot_vaf:
         script=os.path.join(PARTRIDGE_DIR, "scripts/plot_vaf.R"),
     shell:
         "Rscript {params.script} "
-        "--vaf-xlsx {input} "
+        "--vaf-xlsx {input.vaf} "
+        "--flagged-xlsx {input.flagged} "
         "--output {output} > {log} 2>&1"

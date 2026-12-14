@@ -65,8 +65,9 @@
 #     script, `virus.gr - 25` shrinks the range instead of shifting it, so its
 #     left window was start + 25 .. start + 75, entirely inside the 5' LTR,
 #     and never tested the 5' junction (the right window was correct). On
-#     test_data this changes the source coverage from 287 to 191, and the
-#     README example VAF from 6/287 = 2.1% to 6/191 = 3.1%.
+#     test_data this changes the source coverage from 287 to 191 (187 with
+#     the read-end fix below), and the README example VAF from 6/287 = 2.1%
+#     to 6/187 = 3.2%.
 #   - all paths are arguments; sources are taken from the audit table instead
 #     of a hard-coded list
 #   - BAMs are found by "<Expt.ID>.bam" (the old pattern "^\w+\.bam$" missed
@@ -82,6 +83,9 @@
 #   - an empty (NA) classification counts as not validated instead of
 #     raising an error
 #   - coverage of each source/sample pair is computed once
+#   - a read ends at its last aligned base; the old script made each read
+#     one base longer (end = POS + reference length), so a read ending one
+#     base short of a window was counted as spanning it
 #
 # Requires samtools on PATH (or --samtools).
 
@@ -451,7 +455,8 @@ get_source_coverage <- function(region, bam) {
 
   reads <- GRanges(
     field(3),
-    IRanges(start = pos, end = pos + cigar_ref_length(cigar)),
+    # inclusive end: the last aligned reference base
+    IRanges(start = pos, end = pos + cigar_ref_length(cigar) - 1),
     barcode = read_barcodes(rname, flag, seq)
   )
   reads <- reads[mapq >= MIN_MAPQ]

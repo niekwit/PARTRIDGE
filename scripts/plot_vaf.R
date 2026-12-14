@@ -14,8 +14,12 @@
 # Input:
 #   --vaf-xlsx  calculate_vaf.R output; needs name, Expt.ID, n, vaf,
 #               vaf_ci_lower, vaf_ci_upper and n_mice (collect_insertions.R).
-#               on_strain_segment (flag_novel_insertions.py) is optional:
-#               without it no site counts as on a strain segment.
+#               on_strain_segment (flag_novel_insertions.py) is taken from
+#               this table, or else from --flagged-xlsx.
+#   --flagged-xlsx  optional flag_novel_insertions.py output; gives
+#               on_strain_segment (by site name and sample) when the VAF table
+#               lacks it, e.g. after a rerun on a manually validated audit
+#               table. Without either, no site counts as on a strain segment.
 #
 # Rows without a VAF (no source coverage) and inherited sites in samples
 # without the site (n = 0, VAF 0, which a log scale cannot show) are left
@@ -33,12 +37,16 @@ usage <- paste(
   "Required:",
   "  --vaf-xlsx FILE  calculate_vaf.R output",
   "  --output FILE    Output PDF",
+  "",
+  "Optional:",
+  "  --flagged-xlsx FILE  flag_novel_insertions.py output, for",
+  "                       on_strain_segment",
   sep = "\n"
 )
 
 parse_args <- function(argv) {
   opts <- list()
-  keys <- c("--vaf-xlsx", "--output")
+  keys <- c("--vaf-xlsx", "--output", "--flagged-xlsx")
   i <- 1
   while (i <= length(argv)) {
     key <- argv[i]
@@ -101,7 +109,21 @@ if (length(missing) > 0) {
   )
 }
 if (!"on_strain_segment" %in% names(vaf)) {
-  vaf$on_strain_segment <- FALSE
+  if (!is.null(opts$flagged_xlsx)) {
+    flagged <- read.xlsx(opts$flagged_xlsx, sheet = "insertions") |>
+      transmute(
+        name,
+        Expt.ID = trimws(as.character(mouse)),
+        on_strain_segment = as.logical(on_strain_segment)
+      ) |>
+      distinct(name, Expt.ID, .keep_all = TRUE)
+    vaf <- vaf |>
+      mutate(Expt.ID = as.character(Expt.ID)) |>
+      left_join(flagged, by = c("name", "Expt.ID"))
+    message("on_strain_segment taken from ", opts$flagged_xlsx)
+  } else {
+    vaf$on_strain_segment <- FALSE
+  }
 }
 
 vaf <- vaf |>
@@ -120,9 +142,14 @@ non_carrier <- sum(!is.na(vaf$vaf) & vaf$group == "Inherited" & vaf$n == 0)
 plotted <- vaf |>
   filter(!is.na(vaf), vaf > 0) |>
   mutate(
-    # an interval reaching 0 cannot be drawn on a log scale; clip it to the
-    # bottom of the axis
-    vaf_ci_lower = pmax(vaf_ci_lower, min(vaf) / 10)
+    # with n > 0 the lower bound is positive; a bound of 0 (or missing)
+    # cannot be drawn on a log scale, so only such bounds are moved to below
+    # the smallest positive value
+    vaf_ci_lower = ifelse(
+      !is.na(vaf_ci_lower) & vaf_ci_lower > 0,
+      vaf_ci_lower,
+      min(c(vaf_ci_lower[vaf_ci_lower > 0], vaf), na.rm = TRUE) / 10
+    )
   )
 
 counts <- plotted |>
@@ -204,7 +231,16 @@ if (nrow(plotted) == 0) {
       label = "No site with a VAF above 0",
       colour = TEXT_SECONDARY
     ) +
-    theme_void()
+    labs(caption = caption) +
+    theme_void() +
+    theme(
+      plot.caption = element_text(
+        colour = TEXT_SECONDARY,
+        hjust = 0,
+        size = 8,
+        lineheight = 1.1
+      )
+    )
 } else {
   jitter <- position_jitter(width = 0.15, height = 0, seed = 1)
   p <- ggplot(plotted, aes(x = group, y = vaf)) +

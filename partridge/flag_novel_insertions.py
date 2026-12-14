@@ -1187,6 +1187,10 @@ def main():
         res["possible_novel_insertion"] = not failed and not is_multi[idx]
 
     new = pd.DataFrame.from_dict(results, orient="index").convert_dtypes()
+    # "source" is only set for sites with a source pair; keep the column when
+    # there is none, for cluster_source_coverage.R
+    if "source" not in new:
+        new["source"] = pd.Series(pd.NA, index=new.index, dtype="string")
     out = audit.join(new).join(
         strain_segment_columns(audit, read_clusters(args.cluster_tests), args)
     )
