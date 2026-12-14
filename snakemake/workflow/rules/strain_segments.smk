@@ -19,14 +19,14 @@ rule call_snps:
     output:
         vcf=temp("results/strain_segments/snps/{chrom}.vcf.gz"),
         tbi=temp("results/strain_segments/snps/{chrom}.vcf.gz.tbi"),
+    log:
+        "logs/strain_segments/call_snps/{chrom}.log",
+    conda:
+        "../envs/strain_segments.yaml"
+    threads: 1
     params:
         min_mapq=STRAIN_SEGMENTS["min_mapq"],
         min_baseq=STRAIN_SEGMENTS["min_baseq"],
-    log:
-        "logs/strain_segments/call_snps/{chrom}.log",
-    threads: 1
-    conda:
-        "../envs/strain_segments.yaml"
     shell:
         "(bcftools mpileup -f {input.fasta} -r {wildcards.chrom} --ignore-RG "
         "-q {params.min_mapq} -Q {params.min_baseq} --max-depth 1000 "
@@ -39,9 +39,7 @@ rule call_snps:
 rule concat_snps:
     input:
         vcf=expand("results/strain_segments/snps/{chrom}.vcf.gz", chrom=SNP_CHROMS),
-        tbi=expand(
-            "results/strain_segments/snps/{chrom}.vcf.gz.tbi", chrom=SNP_CHROMS
-        ),
+        tbi=expand("results/strain_segments/snps/{chrom}.vcf.gz.tbi", chrom=SNP_CHROMS),
     output:
         vcf="results/strain_segments/snps.vcf.gz",
         tbi="results/strain_segments/snps.vcf.gz.tbi",
@@ -63,6 +61,10 @@ rule strain_segments:
         fai=f"{genome_resources.fasta}.fai",
     output:
         directory("results/strain_segments/tables"),
+    log:
+        "logs/strain_segments/strain_segments.log",
+    conda:
+        "../envs/strain_segments.yaml"
     params:
         script=os.path.join(PARTRIDGE_DIR, "partridge/strain_segments.py"),
         min_qual=STRAIN_SEGMENTS["min_qual"],
@@ -73,10 +75,6 @@ rule strain_segments:
         min_sites=STRAIN_SEGMENTS["min_sites"],
         site_flank=STRAIN_SEGMENTS["site_flank"],
         chroms=SNP_CHROMS,
-    log:
-        "logs/strain_segments/strain_segments.log",
-    conda:
-        "../envs/strain_segments.yaml"
     shell:
         "python {params.script} "
         "--vcf {input.vcf} "
@@ -99,12 +97,12 @@ rule plot_snp_blocks:
         "results/strain_segments/tables",
     output:
         "results/plots/snp_blocks.pdf",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "scripts/plot_snp_blocks.R"),
     log:
         "logs/plots/plot_snp_blocks.log",
     conda:
         "../envs/plot_insertions.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/plot_snp_blocks.R"),
     shell:
         "Rscript {params.script} "
         "--bins {input}/snp_bins.tsv "

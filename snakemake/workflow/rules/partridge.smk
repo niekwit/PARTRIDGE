@@ -57,13 +57,13 @@ rule collect_insertions:
         germline_pdf="results/insertions/germline.pdf",
         table="results/insertions/aggregated_insertions_table.xlsx",
         audit="results/insertions/manual_review_audit_table.xlsx",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "scripts/collect_insertions.R"),
-        merge_distance=config.get("collect_insertions", {}).get("merge_distance", 5),
     log:
         "logs/partridge/collect_insertions.log",
     conda:
         "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/collect_insertions.R"),
+        merge_distance=config.get("collect_insertions", {}).get("merge_distance", 5),
     shell:
         "Rscript {params.script} "
         "--tsv {input.tsv} "
@@ -87,12 +87,12 @@ rule collect_evidence:
         bai="results/mapped/{sample}.bam.bai",
     output:
         "results/evidence/{sample}.evidence.fa.gz",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "partridge/collect_evidence.py"),
     log:
         "logs/partridge/collect_evidence/{sample}.log",
     conda:
         "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/collect_evidence.py"),
     shell:
         "python {params.script} "
         "--audit-xlsx {input.audit} "
@@ -149,6 +149,10 @@ rule flag_novel_insertions:
         strain_segments="results/strain_segments/tables",
     output:
         "results/insertions/flagged_insertions.xlsx",
+    log:
+        "logs/partridge/flag_novel_insertions.log",
+    conda:
+        "../envs/flag_novel_insertions.yaml"
     params:
         script=os.path.join(PARTRIDGE_DIR, "partridge/flag_novel_insertions.py"),
         samples=SAMPLES,
@@ -157,10 +161,6 @@ rule flag_novel_insertions:
         min_cluster_odds=STRAIN_SEGMENTS["min_cluster_odds"],
         min_density_fold=STRAIN_SEGMENTS["min_density_fold"],
         multi_sources="--multi-sources" if VAF["include_multi"] else "",
-    log:
-        "logs/partridge/flag_novel_insertions.log",
-    conda:
-        "../envs/flag_novel_insertions.yaml"
     shell:
         "python {params.script} "
         "--audit-xlsx {input.audit} "
@@ -191,14 +191,14 @@ rule source_coverage:
     output:
         table="results/vaf/source_coverage.xlsx",
         per_sample="results/vaf/source_coverage_per_sample.xlsx",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "scripts/cluster_source_coverage.R"),
-        classification_column=VAF["classification_column"],
-        include_multi="--include-multi" if VAF["include_multi"] else "",
     log:
         "logs/partridge/source_coverage.log",
     conda:
         "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/cluster_source_coverage.R"),
+        classification_column=VAF["classification_column"],
+        include_multi="--include-multi" if VAF["include_multi"] else "",
     shell:
         "Rscript {params.script} "
         "--bam {input.bams} "
@@ -216,13 +216,13 @@ rule calculate_vaf:
         coverage="results/vaf/source_coverage.xlsx",
     output:
         "results/vaf/vaf.xlsx",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "partridge/calculate_vaf.R"),
-        conf_level=VAF["conf_level"],
     log:
         "logs/partridge/calculate_vaf.log",
     conda:
         "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/calculate_vaf.R"),
+        conf_level=VAF["conf_level"],
     shell:
         "Rscript {params.script} "
         "--insertions {input.insertions} "
