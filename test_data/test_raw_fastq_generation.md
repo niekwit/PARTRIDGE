@@ -127,13 +127,30 @@ Result: adapter found and trimmed in 24.8% of R1 reads and 26.7% of R2
 reads — matching the 25% injected contamination rate, confirming Trim
 Galore will correctly detect and trim these files.
 
+## Step 4: Add the 5' junction reads
+
+The reads of the insertion's 5' junction (chr15:98805467, LTR end `5R`)
+have no primary alignment in `test.bam`: their primary alignments lie on
+other IAP copies (chr12, chrY) outside the two extracted windows, so only
+their supplementary alignments at the site are in the file, and
+`samtools fastq` skipped them in step 1. Without them the workflow sees only
+the 3' junction, and `collect_insertions.R`, which needs both LTR ends,
+drops the site. The alignments were made with `bwa-mem2 -Y`, so the
+supplementary records hold the whole (soft-clipped) read;
+`test_data/add_junction_reads.py` rebuilds the three pairs from them and
+appends them (without adapters) to both files:
+
+```bash
+python test_data/add_junction_reads.py
+```
+
 ## Output
 
 - `test_data/test_raw.r_1.fastq.gz`
 - `test_data/test_raw.r_2.fastq.gz`
 
-5,962 read pairs, 251bp reads, ~25% carrying simulated adapter
-read-through.
+5,965 read pairs (5,962 from step 1 and 3 from step 4), up to 251bp reads,
+~25% carrying simulated adapter read-through.
 
 ## Note
 
