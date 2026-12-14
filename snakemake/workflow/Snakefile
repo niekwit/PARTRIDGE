@@ -72,3 +72,4 @@ rule all:
         "results/strain_segments/tables",
         "results/plots/snp_blocks.pdf",
         "results/vaf/vaf.xlsx",
+        "results/plots/vaf.pdf",

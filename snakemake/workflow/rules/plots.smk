@@ -49,3 +49,23 @@ rule plot_inherited_insertions:
         "--flagged-xlsx {input.flagged} "
         "--fai {input.fai} "
         "--output {output} > {log} 2>&1"
+
+
+# VAF of the sites by group (somatic candidates, on a strain segment,
+# inherited): inherited sites are germline (about 0.5 or 1), so strain-segment
+# sites should look like them and somatic insertions lie well below
+rule plot_vaf:
+    input:
+        "results/vaf/vaf.xlsx",
+    output:
+        "results/plots/vaf.pdf",
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/plot_vaf.R"),
+    log:
+        "logs/plots/plot_vaf.log",
+    conda:
+        "../envs/plot_insertions.yaml"
+    shell:
+        "Rscript {params.script} "
+        "--vaf-xlsx {input} "
+        "--output {output} > {log} 2>&1"

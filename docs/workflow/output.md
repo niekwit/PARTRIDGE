@@ -40,7 +40,8 @@ results/
 └── plots/
     ├── novel_insertions_circos.pdf
     ├── inherited_insertions_chromosomes.pdf
-    └── snp_blocks.pdf
+    ├── snp_blocks.pdf
+    └── vaf.pdf
 ```
 
 ## Insertions
@@ -133,6 +134,12 @@ Reading the VAF:
 `plots/inherited_insertions_chromosomes.pdf`
 : Inherited (`multi`) sites over the chromosomes; the height of each line is the number of samples
   with the site.
+
+`plots/vaf.pdf`
+: VAF of the sites in three groups: somatic candidates, single-animal sites on a strain segment,
+  and inherited sites in the samples that carry them. One point per site and sample with its
+  confidence interval, on a log scale, with the median per group and dashed lines at 0.5 and 1.
+  See [Allele frequencies](#allele-frequencies) for how to read it.
 
 `plots/snp_blocks.pdf`
 : Non-reference SNP fractions per sample and chromosome, with the single-animal sites, see

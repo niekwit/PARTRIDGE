@@ -34,7 +34,7 @@ flagged insertion sites with their VAF, QC reports and plots.
     [`cluster_source_coverage.R`](../reference/generated/cluster_source_coverage.md),
     [`calculate_vaf.R`](../reference/generated/calculate_vaf.md)).
 14. Plots: circos plots of the flagged insertions per sample, inherited insertions over the
-    chromosomes, and the non-reference SNP blocks per sample.
+    chromosomes, the non-reference SNP blocks per sample, and the VAF by group.
 
 The VAF in the workflow uses the automated flag and the BLAT source of rule 5. After manual
 validation, rerun it on the validated sites, see [After the workflow](review.md).
