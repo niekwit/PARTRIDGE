@@ -176,6 +176,8 @@ vaf <- vaf |>
 no_vaf <- sum(is.na(vaf$vaf))
 inherited <- !is.na(vaf$vaf) & vaf$n_mice > 1
 non_carrier <- sum(inherited & vaf$n == 0)
+# carrier is FALSE here also for samples that cannot be judged (no VAF),
+# which inherited already leaves out
 hopped <- sum(inherited & vaf$n > 0 & !vaf$carrier)
 # the one-carrier group is drawn only when there is such a site
 groups <- if (any(vaf$group == "Inherited, one carrier")) {

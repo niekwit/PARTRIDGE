@@ -93,8 +93,8 @@ the `vaf` settings of `config.yaml`: by default the sites with `possible_novel_i
   | Column | Meaning |
   |---|---|
   | `site_max_vaf` | Highest VAF of the site over all samples. |
-  | `carrier` | TRUE if the sample carries the site: `n` > 0 and a VAF of at least `vaf.carrier_fraction` (default 0.05) × `site_max_vaf`. |
-  | `n_carriers` | Number of carriers of the site. Unlike `n_mice`, it leaves out samples with only index-hopped reads. |
+  | `carrier` | TRUE if the sample carries the site: `n` > 0 and a VAF of at least `vaf.carrier_fraction` (default 0.05) × `site_max_vaf`. NA for a sample with reads but no VAF (no source coverage), which cannot be judged. |
+  | `n_carriers` | Number of carriers of the site, counting the NA ones. Unlike `n_mice`, it leaves out samples with only index-hopped reads. |
   | `single_carrier` | TRUE for an inherited site (`n_mice` > 1) with one carrier: probably a private insertion of that sample, called inherited because of index-hopped reads. Review it like a single-animal site. |
   | `source_identical` | TRUE if the insertion's LTR ends match the source with at least `vaf.identical_min` % identity (default 100, `best_hit_identity` of rule 5). If FALSE, the VAF can be too low. |
 

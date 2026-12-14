@@ -147,16 +147,20 @@ inherited <- if ("n_mice" %in% names(vaf)) {
 }
 
 # Carriers: VAF of at least carrier_fraction of the site's highest VAF.
-# Rows without a VAF are not carriers; with no VAF at the site at all,
-# n_carriers is 0
+# Samples without reads are not carriers. Samples with reads but without a
+# VAF (no source coverage), or at a site without any VAF, cannot be judged:
+# carrier is NA, and they count towards n_carriers so that missing coverage
+# does not make a site single_carrier
 vaf <- vaf |>
   group_by(name) |>
   mutate(
     site_max_vaf = if (any(!is.na(vaf))) max(vaf, na.rm = TRUE) else NA_real_,
-    carrier = !is.na(vaf) &
-      n > 0 &
-      vaf >= opts$carrier_fraction * site_max_vaf,
-    n_carriers = sum(carrier)
+    carrier = case_when(
+      n == 0 ~ FALSE,
+      is.na(vaf) | is.na(site_max_vaf) ~ NA,
+      TRUE ~ vaf >= opts$carrier_fraction * site_max_vaf
+    ),
+    n_carriers = sum(!carrier %in% FALSE)
   ) |>
   ungroup()
 vaf$single_carrier <- inherited & vaf$n_carriers == 1
@@ -166,7 +170,7 @@ vaf$source_identical <- if ("best_hit_identity" %in% names(vaf)) {
   NA
 }
 
-hopped <- vaf[inherited & vaf$n > 0 & !vaf$carrier & !is.na(vaf$vaf), ]
+hopped <- vaf[inherited & vaf$n > 0 & vaf$carrier %in% FALSE, ]
 if (nrow(hopped) > 0) {
   message(
     nrow(hopped),
@@ -175,7 +179,7 @@ if (nrow(hopped) > 0) {
     " of the site's highest VAF (probably index hopping): not carriers"
   )
 }
-single <- vaf |> filter(single_carrier, carrier)
+single <- vaf |> filter(single_carrier, !carrier %in% FALSE)
 if (nrow(single) > 0) {
   message(
     nrow(single),
