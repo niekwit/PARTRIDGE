@@ -1187,6 +1187,12 @@ def main():
         res["possible_novel_insertion"] = not failed and not is_multi[idx]
 
     new = pd.DataFrame.from_dict(results, orient="index").convert_dtypes()
+    # no site evaluated (e.g. an empty audit table): the flag columns are
+    # still written, all FALSE
+    new = new.reindex(
+        columns=list(new.columns)
+        + [c for c in ("evaluated", "possible_novel_insertion") if c not in new]
+    )
     out = audit.join(new).join(
         strain_segment_columns(audit, read_clusters(args.cluster_tests), args)
     )
