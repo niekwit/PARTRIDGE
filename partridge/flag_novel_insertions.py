@@ -1187,6 +1187,12 @@ def main():
         res["possible_novel_insertion"] = not failed and not is_multi[idx]
 
     new = pd.DataFrame.from_dict(results, orient="index").convert_dtypes()
+    # no site evaluated (e.g. an empty audit table): the flag columns are
+    # still written, all FALSE
+    new = new.reindex(
+        columns=list(new.columns)
+        + [c for c in ("evaluated", "possible_novel_insertion") if c not in new]
+    )
     # "source" is only set for sites with a source pair; keep the column when
     # there is none, for cluster_source_coverage.R
     if "source" not in new:

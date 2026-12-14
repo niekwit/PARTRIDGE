@@ -50,3 +50,23 @@ depth; the chromosomes run in parallel when enough `--cores` are given.
 
 A copy of the Snakemake log of each run is saved to
 `logs/snakemake/{date}_{time}_snakemake.log`.
+
+## Test run
+
+`snakemake/.test` runs the whole workflow on the original PARTRIDGE test reads
+(`test_data/test_raw.r_1/2.fastq.gz`): one sample with one novel insertion, at GRCm39
+15:98805467, and its source IAP on chromosome 6. A whole genome cannot be indexed on a CI
+runner, so the test aligns to a mini reference of these two regions with flanks
+(`test_data/test_reference.fa.gz` and its RepeatMasker table `test_data/test_rmsk.txt.gz`, built
+by `test_data/make_test_reference.py`). Contig coordinates start at 1, so the site lies at
+`15:10000` and the source at `6:5001-10268`. CI runs it on every pull request and checks that
+the site passes all rules and gets a VAF (6 insertion molecules; the source coverage differs from
+the whole-genome analysis, so the VAF does too). To run it locally:
+
+```bash
+cd snakemake/.test
+snakemake -s ../workflow/Snakefile --sdm conda --cores 2
+```
+
+With one sample there are no inherited sites and no strain-segment clusters, so those parts run
+but stay empty.

@@ -56,6 +56,8 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 |---|---|---|
 | `genome` | Reference genome: `mm39` (GRCm39), `mm38` (GRCm38), `hg38` or `hg19`. PARTRIDGE was developed for `mm39`. | `mm39` |
 | `ensembl_genome_build` | Ensembl release of the genome FASTA. | `115` |
+| `reference.fasta` | Local FASTA (gzipped or not) instead of the Ensembl genome download. Its chromosome names must be Ensembl-style (`1`, `X`, no `chr`). | `""` (download) |
+| `reference.repeat_mask` | Local UCSC RepeatMasker table (`rmsk.txt` format, gzipped or not) instead of the UCSC download, with the same chromosomes as `reference.fasta`. | `""` (download) |
 | `trim_galore_args` | Extra arguments for Trim Galore. | `--illumina -q 20` |
 | `bwa_mem2_args` | Extra arguments for `bwa-mem2 mem`. Use `-Y` (soft clipping of supplementary alignments), so the LTR part of junction reads is kept. Do not combine `-Y` with a large `-c`: bwa-mem2 can stall. | `-Y` |
 | `hmmer2_args.chunk_size` | Records per multiprocessing chunk of `isa_hmmer2.py`. | `100` |
@@ -74,6 +76,7 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 
 | Key | Description | Default |
 |---|---|---|
+| `chromosomes` | Chromosomes to call SNPs on (Ensembl names). | autosomes and `X` |
 | `min_mapq`, `min_baseq` | Minimum read mapping quality and base quality for SNP calling. | `30`, `20` |
 | `min_qual` | Minimum SNP QUAL. | `50` |
 | `min_dp` | Minimum reads for a sample's genotype to count. | `8` |

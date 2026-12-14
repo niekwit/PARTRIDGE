@@ -59,8 +59,47 @@ parse_args <- function(argv) {
 
 opts <- parse_args(commandArgs(trailingOnly = TRUE))
 
-bins <- read_tsv(opts$bins, col_types = cols(chrom = "c", sample = "c"))
-sites <- read_tsv(opts$sites, col_types = cols(chrom = "c", sample = "c"))
+# explicit types: an empty table (no informative SNPs, e.g. a single sample)
+# would otherwise be read as text columns
+bins <- read_tsv(
+  opts$bins,
+  col_types = cols(
+    sample = "c",
+    chrom = "c",
+    bin = "d",
+    called = "d",
+    het = "d",
+    hom = "d",
+    frac_het = "d",
+    frac_hom = "d",
+    start = "d",
+    end = "d"
+  )
+)
+sites <- read_tsv(
+  opts$sites,
+  col_types = cols(sample = "c", chrom = "c", first_bp = "d", n = "d")
+)
+
+if (sum(bins$called >= opts$min_snps) == 0) {
+  message(sprintf(
+    "No bin with at least %d informative SNPs; writing an empty plot",
+    opts$min_snps
+  ))
+  p <- ggplot() +
+    annotate(
+      "text",
+      x = 0,
+      y = 0,
+      label = sprintf(
+        "No bin with at least %d informative SNPs",
+        opts$min_snps
+      )
+    ) +
+    theme_void()
+  ggsave(opts$output, p, width = 7, height = 3)
+  quit(save = "no", status = 0)
+}
 
 # chromosome order: numeric chromosomes first, then the others (X, Y)
 chroms <- unique(bins$chrom)

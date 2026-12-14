@@ -27,6 +27,8 @@ rule press_model:
 rule extract_insertions:
     input:
         bam="results/mapped/{sample}.bam",
+        # isa_hmmer2.py checks the .hmm file itself, next to its pressed index
+        hmm_file="resources/iap.hmm",
         hmm=expand("resources/iap.hmm.{ext}", ext=["h3f", "h3i", "h3m", "h3p"]),
     output:
         tsv="results/insertions/{sample}.isa.tsv",
@@ -38,13 +40,12 @@ rule extract_insertions:
     params:
         script=os.path.join(PARTRIDGE_DIR, "partridge/isa_hmmer2.py"),
         outdir=lambda wc, output: os.path.dirname(output["tsv"]),
-        hmm=lambda wc, input: os.path.splitext(input["hmm"][0])[0],
         chunk_size=config["hmmer2_args"]["chunk_size"],
     shell:
         "python {params.script} "
         "--threads {threads} "
         "--bam {input.bam} "
-        "--hmm {params.hmm} "
+        "--hmm {input.hmm_file} "
         "--outdir {params.outdir} > {log} 2>&1"
 
 

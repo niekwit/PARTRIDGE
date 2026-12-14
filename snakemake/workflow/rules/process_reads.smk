@@ -1,6 +1,9 @@
-# fetch genome sequence from Ensembl
+# fetch genome sequence from Ensembl, or copy the local FASTA of config.yaml
+# "reference: fasta" (gzipped or not)
 # -----------------------------------------------------
 rule get_genome:
+    input:
+        genome_resources.local_fasta or [],
     output:
         fasta=genome_resources.fasta,
     log:
@@ -10,8 +13,12 @@ rule get_genome:
     params:
         url=genome_resources.fasta_url,
     shell:
+        "if [ -n '{input}' ]; then "
+        "zcat -f {input} > {output.fasta} 2> {log}; "
+        "else "
         "wget -O {output.fasta}.gz {params.url} > {log} 2>&1 && "
-        "gunzip {output.fasta}.gz >> {log} 2>&1"
+        "gunzip {output.fasta}.gz >> {log} 2>&1; "
+        "fi"
 
 
 rule bwa_mem2_index:
