@@ -49,7 +49,25 @@ jobs:
           directory: snakemake/.test
           snakefile: snakemake/workflow/Snakefile
           stagein: "pip install openpyxl"
-          args: "--sdm conda --show-failed-logs --cores 2 --conda-cleanup-pkgs cache --all-temp"
+          args: "--sdm conda --show-failed-logs --cores 2 --conda-cleanup-pkgs cache"
+
+      # the test insertion (GRCm39 15:98805467, contig position 15:10000 of
+      # the mini reference) must pass all rules and get a VAF
+      - name: Check test results
+        shell: bash -el {0}
+        run: |
+          python - <<'EOF'
+          import pandas as pd
+          res = "snakemake/.test/results"
+          flagged = pd.read_excel(f"{res}/insertions/flagged_insertions.xlsx")
+          site = flagged[flagged["name"] == "15:10000"]
+          assert len(site) == 1, flagged[["name", "mouse"]]
+          assert site["possible_novel_insertion"].iloc[0], site.T
+          vaf = pd.read_excel(f"{res}/vaf/vaf.xlsx")
+          vaf = vaf[vaf["name"] == "15:10000"]
+          assert len(vaf) == 1 and vaf["vaf"].iloc[0] > 0, vaf.T
+          print(vaf[["name", "Expt.ID", "n", "source_coverage", "vaf"]])
+          EOF
 
       - name: Test report
         uses: snakemake/snakemake-github-action@v2

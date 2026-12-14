@@ -4,6 +4,8 @@ snakemake/logs/
 snakemake/reads/
 **/.snakemake/
 snakemake/.test/results/
+snakemake/.test/resources/
+snakemake/.test/logs/
 snakemake/workflow/notebooks/.ipynb_checkpoints/
 **/.Rhistory
 **/*.Rproj

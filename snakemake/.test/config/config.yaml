@@ -1,8 +1,43 @@
-sample_sheet: "config/samples.tsv"
+# Workflow test (CI): the original PARTRIDGE test reads (test_data/
+# test_raw.r_1/2.fastq.gz, one sample with one novel insertion) aligned to a
+# two-region mini reference instead of the whole genome, which cannot be
+# indexed on a CI runner. See test_data/make_test_reference.py.
+genome: mm39
+ensembl_genome_build: 115
 
-get_genome:
-  ncbi_ftp: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/146/045/GCF_000146045.2_R64/GCF_000146045.2_R64_genomic.fna.gz
+reference:
+  # paths are relative to this test directory (snakemake/.test)
+  fasta: ../../test_data/test_reference.fa.gz
+  repeat_mask: ../../test_data/test_rmsk.txt.gz
 
-simulate_reads:
-  read_length: 100
-  read_number: 10000
+trim_galore_args: "--illumina -q 20"
+
+bwa_mem2_args: "-Y"
+
+hmmer2_args:
+  chunk_size: 100
+
+collect_insertions:
+  merge_distance: 5
+
+flag_novel_insertions:
+  extra: ""
+
+vaf:
+  site_table: ""
+  classification_column: possible_novel_insertion
+  include_multi: true
+  conf_level: 0.95
+
+plots:
+  circos_include_strain_segment: true
+
+strain_segments:
+  # the contigs of the mini reference
+  chromosomes: ["15", "6"]
+
+ervk_qc:
+  max_mismatches: 2
+
+ngs_tracker:
+  enabled: false
