@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.0 (2026-12-14)
+
+
+### Features
+
+* add circos plot of novel insertions and plot of inherited insertions ([78d0584](https://github.com/niekwit/PARTRIDGE/commit/78d0584be892f85eedfe5866a259ca43b7679edc))
+* add novel insertion flagging, full RepeatMasker BED and bwa-mem2 -Y ([3d12565](https://github.com/niekwit/PARTRIDGE/commit/3d125654002d5247da03b851de1776c75654fa02))
+* add rules sheet to flagged_insertions.xlsx ([f636935](https://github.com/niekwit/PARTRIDGE/commit/f636935852f3bacc348b221e863d37a592ed8191))
+* annotate sites on non-reference strain segments in flagged_insertions.xlsx ([c86d91d](https://github.com/niekwit/PARTRIDGE/commit/c86d91db19c5f2011e9f6001f313b86ea341c755))
+* config option to leave strain-segment sites out of the circos plot ([5247371](https://github.com/niekwit/PARTRIDGE/commit/5247371e80bc8578c8fd2d5b78e44dc73c36f978))
+* detect non-reference strain segments behind clusters of single-mouse sites ([798809a](https://github.com/niekwit/PARTRIDGE/commit/798809aae99352228129c75012dc0e1294cb1919))
+* estimate insertion VAF in the workflow, with inherited sites as control ([c4968d0](https://github.com/niekwit/PARTRIDGE/commit/c4968d00efe5e1ffd788e64f98496a5731dccd10))
+* estimate insertion VAF in the workflow, with inherited sites as control ([026e5ed](https://github.com/niekwit/PARTRIDGE/commit/026e5ed1fc5897e189a5a659237cbafdac341085))
+* let rule 3 tolerate up to 10% discordant clips ([4df682f](https://github.com/niekwit/PARTRIDGE/commit/4df682fec5c6b60a646b8cca15bd788935f24702))
+* mark dense clusters of single-mouse sites as strain segments ([66318aa](https://github.com/niekwit/PARTRIDGE/commit/66318aad4a195332d029b247cc7986b404ed3cb9))
+* optional local reference files and SNP chromosome list ([60d90c6](https://github.com/niekwit/PARTRIDGE/commit/60d90c60ce7aceb01ff2269441521bb4ab0f1895))
+* plot insertion VAF by group (somatic, strain segment, inherited) ([095c3f0](https://github.com/niekwit/PARTRIDGE/commit/095c3f0f2068176154545cc6bd6eceaeee66ae31))
+
+
+### Bug Fixes
+
+* address CodeRabbit review of the VAF step ([aa5afff](https://github.com/niekwit/PARTRIDGE/commit/aa5afffcff2b10b9c56adfc5872354ed21995e60))
+* count every sample with a site towards n_mice, not only uniquely mapped ones ([a975eed](https://github.com/niekwit/PARTRIDGE/commit/a975eed6d7197f5fe10e2cc363605e8b4bcd28ce))
+* declare the HMM file as input of extract_insertions ([6aed16a](https://github.com/niekwit/PARTRIDGE/commit/6aed16a23373df68248b5230c6d8b1e790e09e26))
+* handle empty input in flag_novel_insertions.py and plot_snp_blocks.R ([c94f607](https://github.com/niekwit/PARTRIDGE/commit/c94f607163c5e8a37046d297c9ab45457760b6a7))
+* show boolean columns as TRUE/FALSE in flagged_insertions.xlsx ([fbb7c20](https://github.com/niekwit/PARTRIDGE/commit/fbb7c2058a8d3b698fae2f3823d4816566009c82))
+* stop one insertion being split into several sites ([396817e](https://github.com/niekwit/PARTRIDGE/commit/396817e7b45f03a0c5f7fb42b5add3c4818f6719))
+* use the real TSD end in collect_evidence.py headers ([7284c04](https://github.com/niekwit/PARTRIDGE/commit/7284c0427fa75582241a94dff5954b6500f540bb))
+
+
+### Performance Improvements
+
+* count source coverage in parallel processes ([051867d](https://github.com/niekwit/PARTRIDGE/commit/051867d7efdb5ec6611611b99bad7a07ef78489b))
+* process BAMs in parallel in ervk_enrichment_qc.py ([bfe775a](https://github.com/niekwit/PARTRIDGE/commit/bfe775a97ccb7fecff86e6f19391221d2388633f))
+
 ## [1.3.0](https://github.com/snakemake-workflows/snakemake-workflow-template/compare/v1.2.0...v1.3.0) (2026-03-27)
 
 
