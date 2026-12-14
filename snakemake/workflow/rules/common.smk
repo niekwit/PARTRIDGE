@@ -48,6 +48,17 @@ STRAIN_SEGMENTS = {
     **config.get("strain_segments", {}),
 }
 
+# Insertion VAF (rules/partridge.smk, source_coverage and calculate_vaf);
+# settings from config.yaml "vaf", with these defaults for keys left out
+VAF = {
+    "site_table": "",
+    "classification_column": "possible_novel_insertion",
+    "include_multi": True,
+    "conf_level": 0.95,
+    **config.get("vaf", {}),
+}
+VAF_SITES = VAF["site_table"] or "results/insertions/flagged_insertions.xlsx"
+
 
 indent = 21
 

@@ -11,6 +11,13 @@
 # the same efficiency as the sequence-identical novel copy, so the ratio
 # estimates the fraction of alleles carrying the insertion.
 #
+# Rows are selected by the "vaf_site" column of cluster_source_coverage.R
+# (validated insertions, and with --include-multi the inherited "multi"
+# insertions, one row per sample), or by "classification" in older files
+# without it. For "multi" insertions, n_mice > 1: these germline insertions
+# should have a VAF of about 0.5 (heterozygous) or 1 (homozygous) in the
+# samples that carry them and 0 in the others, a check on the estimate.
+#
 # The confidence interval is the exact conditional CI for the ratio of two
 # Poisson counts from stats::poisson.test (Clopper-Pearson interval on
 # n / (n + source_coverage), transformed to the ratio scale).
@@ -67,11 +74,15 @@ insertions <- read.xlsx(opts$insertions) |>
   select(name, Expt.ID, n, score)
 
 # In the audit file "mouse" holds the Expt.ID; "multi" rows are placeholders
-# (source_coverage = Inf) that 06_cluster_source_coverage.R expands into one
+# (source_coverage = Inf) that cluster_source_coverage.R expands into one
 # row per sample
-audit <- read.xlsx(opts$source_coverage) |>
-  mutate(classification = as.logical(classification)) |>
-  filter(classification %in% TRUE, mouse != "multi") |>
+audit <- read.xlsx(opts$source_coverage)
+selected <- if ("vaf_site" %in% names(audit)) {
+  as.logical(audit$vaf_site)
+} else {
+  as.logical(audit$classification)
+}
+audit <- audit[selected %in% TRUE & audit$mouse != "multi", , drop = FALSE] |>
   rename(Expt.ID = mouse)
 
 # Samples without a call at an insertion (possible for expanded "multi"

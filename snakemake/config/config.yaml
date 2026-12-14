@@ -22,6 +22,24 @@ flag_novel_insertions:
   # e.g. "--min-ltr-len 20 --max-discordant-frac 0.1 --min-tsd 3 --max-tsd 29 --min-identity 93"
   extra: ""
 
+vaf:
+  # Variant allele frequency of insertions (results/vaf/vaf.xlsx): unique
+  # molecules supporting the insertion / unique molecules spanning the edges
+  # of its source element in the same sample, with an exact Poisson CI.
+  # Sites are taken from site_table and selected by its TRUE/FALSE column
+  # classification_column. Default: flagged_insertions.xlsx, its
+  # possible_novel_insertion flag and the BLAT "source" of rule 5. After
+  # manual validation, point site_table at your validated audit table and
+  # set classification_column to "classification".
+  site_table: "" # empty: results/insertions/flagged_insertions.xlsx
+  classification_column: possible_novel_insertion
+  # also estimate the VAF of inherited sites (found in several samples, mouse
+  # "multi"), in every sample, as a positive control: germline insertions
+  # should have a VAF of about 0.5 or 1 where present and 0 elsewhere. Their
+  # source is found on the clipped reads of all samples pooled.
+  include_multi: true
+  conf_level: 0.95
+
 plots:
   # draw sites on a non-reference strain segment (flagged_insertions.xlsx
   # on_strain_segment, probably inherited) in novel_insertions_circos.pdf

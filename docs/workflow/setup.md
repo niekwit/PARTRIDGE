@@ -61,6 +61,10 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 | `hmmer2_args.chunk_size` | Records per multiprocessing chunk of `isa_hmmer2.py`. | `100` |
 | `collect_insertions.merge_distance` | Sites in different samples on the same chromosome and strand whose coordinates differ by at most this many bp are merged into one site (`0`: only identical coordinates). | `5` |
 | `flag_novel_insertions.extra` | Extra arguments for `flag_novel_insertions.py`, e.g. to change rule thresholds (`--min-ltr-len`, `--min-tsd`, `--max-tsd`, `--min-identity`, `--max-discordant-frac`). See [the options](../reference/generated/flag_novel_insertions.md). | `""` |
+| `vaf.site_table` | Site table for the VAF. Empty: `results/insertions/flagged_insertions.xlsx`. After manual validation: your validated audit table, with `classification` and `source` columns. | `""` |
+| `vaf.classification_column` | TRUE/FALSE column of the site table that selects the sites (`classification` for a validated audit table). | `possible_novel_insertion` |
+| `vaf.include_multi` | Also estimate the VAF of inherited sites in every sample, as a germline control; their source is found on the reads of all samples pooled. | `true` |
+| `vaf.conf_level` | Confidence level of the VAF interval. | `0.95` |
 | `plots.circos_include_strain_segment` | Draw sites marked `on_strain_segment` (probably inherited, see [Strain segments](strain_segments.md)) in `novel_insertions_circos.pdf`. | `true` |
 | `strain_segments` | SNP calling and filter settings of the strain-segment analysis, see below. | |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC. | `2` |

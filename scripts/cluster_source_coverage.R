@@ -19,6 +19,14 @@
 #                 The "mouse" column holds the sample (Expt.ID) carrying the
 #                 insertion, or "multi" when the insertion was found in more
 #                 than one sample.
+#                 --classification-column names another TRUE/FALSE column to
+#                 select the insertions with, e.g. possible_novel_insertion
+#                 in flagged_insertions.xlsx (flag_novel_insertions.py),
+#                 whose "source" column is the BLAT source of rule 5.
+#                 --include-multi also selects every "multi" insertion with a
+#                 source: inherited insertions are germline (VAF about 0.5 or
+#                 1 in the samples carrying them, 0 in the others), a positive
+#                 control for the VAF of the novel ones.
 #   BAM files     one coordinate-sorted, indexed BAM per sample, named
 #                 <Expt.ID>.bam (the Expt.ID must match the audit table).
 #
@@ -45,6 +53,8 @@
 #     back as NA), and one extra row per sample (appended at the end, "mouse"
 #     set to the sample) with the coverage in that sample
 #   - non-validated rows: NA
+#   - vaf_site: TRUE for the rows selected (validated, or "multi" with
+#     --include-multi), including the appended per-sample rows
 # This is the layout calculate_vaf.R expects.
 # Optional (--source-table-xlsx): coverage of every validated source in every
 # sample (columns source, Expt.ID, coverage), e.g. to compare capture
@@ -99,10 +109,15 @@ usage <- paste(
   "",
   "Required:",
   "  --audit-xlsx FILE   Validated audit table (collect_insertions.R output",
-  "                      plus classification and source columns)",
+  "                      plus classification and source columns), or",
+  "                      flagged_insertions.xlsx (flag_novel_insertions.py)",
   "  --output-xlsx FILE  Output path for the audit table with source_coverage",
   "",
   "Optional:",
+  "  --classification-column COL  TRUE/FALSE column that selects the",
+  "                            insertions (default: classification)",
+  "  --include-multi           Also select every 'multi' insertion that has a",
+  "                            source (germline VAF control)",
   "  --source-table-xlsx FILE  Also write the coverage of every validated",
   "                            source in every sample",
   "  --samtools PATH           samtools executable (default: samtools)",
@@ -117,7 +132,9 @@ parse_args <- function(argv) {
   opts <- list(
     bam = character(0),
     samtools = "samtools",
-    max_source_width = "10000"
+    max_source_width = "10000",
+    classification_column = "classification",
+    include_multi = FALSE
   )
   i <- 1
   require_value <- function(key) {
@@ -131,13 +148,17 @@ parse_args <- function(argv) {
     "--output-xlsx" = "output_xlsx",
     "--source-table-xlsx" = "source_table_xlsx",
     "--samtools" = "samtools",
-    "--max-source-width" = "max_source_width"
+    "--max-source-width" = "max_source_width",
+    "--classification-column" = "classification_column"
   )
   while (i <= length(argv)) {
     key <- argv[i]
     if (key %in% c("-h", "--help")) {
       cat(usage, "\n")
       quit(save = "no", status = 0)
+    } else if (key == "--include-multi") {
+      opts$include_multi <- TRUE
+      i <- i + 1
     } else if (key == "--bam") {
       j <- i + 1
       vals <- character(0)
@@ -241,10 +262,12 @@ if (length(no_index) > 0) {
 
 ## Read and check the audit table ---------------------------------------------
 
+# first sheet: the audit table, or sheet "insertions" of flagged_insertions.xlsx
 audit <- read.xlsx(opts$audit_xlsx)
+class_col <- opts$classification_column
 
 missing_cols <- setdiff(
-  c("name", "mouse", "classification", "source"),
+  c("name", "mouse", class_col, "source"),
   names(audit)
 )
 if (length(missing_cols) > 0) {
@@ -252,7 +275,9 @@ if (length(missing_cols) > 0) {
     sprintf(
       paste(
         "Audit table %s lacks column(s) %s; add classification and source",
-        "during manual validation (README step 5)"
+        "during manual validation (README step 5), or use",
+        "flagged_insertions.xlsx with --classification-column",
+        "possible_novel_insertion"
       ),
       opts$audit_xlsx,
       paste(missing_cols, collapse = ", ")
@@ -262,12 +287,23 @@ if (length(missing_cols) > 0) {
 }
 
 # classification may be read as logical or as text ("TRUE"/"FALSE"); empty
-# cells count as not validated
+# cells count as not validated. With --include-multi, "multi" insertions with
+# a source are selected as well (sources are only known for some of them, so
+# those without one are left out silently).
 audit$mouse <- trimws(as.character(audit$mouse))
 audit$source <- trimws(as.character(audit$source))
-validated <- as.logical(audit$classification) %in% TRUE
+has_source <- !is.na(audit$source) & audit$source != ""
+validated <- as.logical(audit[[class_col]]) %in% TRUE
+if (opts$include_multi) {
+  multi_selected <- audit$mouse == "multi" & has_source & !validated
+  message(sprintf(
+    "--include-multi: %d multi insertion(s) with a source selected",
+    sum(multi_selected)
+  ))
+  validated <- validated | multi_selected
+}
 
-no_source <- validated & (is.na(audit$source) | audit$source == "")
+no_source <- validated & !has_source
 if (any(no_source)) {
   warning(
     sprintf(
@@ -473,6 +509,7 @@ coverage_of <- function(source, sample) {
 # expanded into one appended row per sample.
 
 audit$source_coverage <- NA_real_
+audit$vaf_site <- validated
 single <- todo & audit$mouse != "multi"
 audit$source_coverage[single] <- coverage_of(
   audit$source[single],
