@@ -1,6 +1,14 @@
 genome: mm39
 ensembl_genome_build: 115
 
+reference:
+  # local files instead of the downloads: a FASTA (gzipped or not) instead of
+  # the Ensembl genome, and a UCSC rmsk.txt(.gz) RepeatMasker table instead
+  # of the UCSC download. Empty: download. The workflow test uses a
+  # two-region mini reference this way (snakemake/.test/config/config.yaml).
+  fasta: ""
+  repeat_mask: ""
+
 trim_galore_args: "--illumina -q 20"
 
 # extra bwa-mem2 mem arguments; keep -Y (soft-clipped supplementary alignments),
@@ -49,6 +57,8 @@ strain_segments:
   # Detection of chromosome segments from a non-reference strain background
   # (joint SNP calling in all samples). Single-mouse insertion sites that
   # cluster on such a segment are probably inherited, not somatic.
+  # chromosomes to call SNPs on (Ensembl names); default: autosomes and X
+  # chromosomes: ["1", "2", "X"]
   min_mapq: 30 # minimum read mapping quality for SNP calling
   min_baseq: 20 # minimum base quality for SNP calling
   min_qual: 50 # minimum SNP QUAL

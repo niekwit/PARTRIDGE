@@ -1,9 +1,12 @@
 # Downloads the UCSC rmsk table (goldenPath database dump -- the same table
-# hgTables serves under Track: RepeatMasker) and converts it to a plain BED
+# hgTables serves under Track: RepeatMasker), or reads the local table of
+# config.yaml "reference: repeat_mask" (same format), and converts it to a plain BED
 # file (chrom, start, end, repName/repClass, ., strand, repClass, repFamily).
 # The "chr" prefix is stripped (chrM -> MT) and only standard chromosomes are
 # kept, to match the Ensembl-style contigs of the BAM files.
 rule prepare_repeat_mask:
+    input:
+        genome_resources.local_repeat_mask or [],
     output:
         genome_resources.repeat_mask_bed,
     log:
@@ -14,8 +17,9 @@ rule prepare_repeat_mask:
     params:
         url=genome_resources.repeat_mask_url,
     shell:
-        "wget -q {params.url} -O {output}.gz 2> {log} ;"
-        "zcat {output}.gz | "
+        "if [ -n '{input}' ]; then cp {input} {output}.gz 2> {log}; "
+        "else wget -q {params.url} -O {output}.gz 2> {log}; fi ;"
+        "zcat -f {output}.gz | "
         "awk -F'\\t' -v OFS='\\t' -v sep=/ "
         '\'{{sub(/^chr/, "", $6); if ($6 == "M") $6 = "MT"; '
         "if ($6 !~ /^([0-9]+|X|Y|MT)$/) next; "

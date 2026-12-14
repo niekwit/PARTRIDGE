@@ -22,15 +22,24 @@ def samples():
 # root, two levels above the directory of the Snakefile (snakemake/workflow/)
 PARTRIDGE_DIR = os.path.normpath(os.path.join(workflow.basedir, "..", ".."))
 
-genome_resources = GenomeResources(config["genome"], config["ensembl_genome_build"])
+# config.yaml "reference": local FASTA and RepeatMasker files instead of the
+# downloads (e.g. the two-region test reference in test_data/)
+genome_resources = GenomeResources(
+    config["genome"],
+    config["ensembl_genome_build"],
+    local_fasta=config.get("reference", {}).get("fasta", ""),
+    local_repeat_mask=config.get("reference", {}).get("repeat_mask", ""),
+)
 GENOME = genome_resources.genome
 SAMPLES = samples()
 
 # Strain-segment detection (rules/strain_segments.smk): SNPs are called on
-# the autosomes and X (Ensembl names, no "chr" prefix); settings from
-# config.yaml "strain_segments", with these defaults for keys left out
-SNP_CHROMS = [str(c) for c in range(1, 20 if GENOME.startswith("mm") else 23)] + ["X"]
+# config.yaml "strain_segments: chromosomes", by default the autosomes and X
+# (Ensembl names, no "chr" prefix); settings from config.yaml
+# "strain_segments", with these defaults for keys left out
 STRAIN_SEGMENTS = {
+    "chromosomes": [str(c) for c in range(1, 20 if GENOME.startswith("mm") else 23)]
+    + ["X"],
     "min_mapq": 30,
     "min_baseq": 20,
     "min_qual": 50,
@@ -45,6 +54,7 @@ STRAIN_SEGMENTS = {
     "min_density_fold": 10,
     **config.get("strain_segments", {}),
 }
+SNP_CHROMS = [str(c) for c in STRAIN_SEGMENTS["chromosomes"]]
 
 # Insertion VAF (rules/partridge.smk, source_coverage and calculate_vaf);
 # settings from config.yaml "vaf", with these defaults for keys left out
