@@ -52,8 +52,9 @@ rule plot_inherited_insertions:
 
 
 # VAF of the sites by group (somatic candidates, on a strain segment,
-# inherited): inherited sites are germline (about 0.5 or 1), so strain-segment
-# sites should look like them and somatic insertions lie well below
+# inherited, and inherited sites with one carrier): inherited sites are
+# germline (about 0.5 or 1), so strain-segment sites should look like them and
+# somatic insertions lie well below. Open points: source not identical.
 rule plot_vaf:
     input:
         vaf="results/vaf/vaf.xlsx",

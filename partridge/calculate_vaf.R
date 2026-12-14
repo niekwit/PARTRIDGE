@@ -22,11 +22,30 @@
 # Poisson counts from stats::poisson.test (Clopper-Pearson interval on
 # n / (n + source_coverage), transformed to the ratio scale).
 #
+# Carriers of inherited sites: on a patterned flow cell a few reads of a
+# library are assigned to other samples (index hopping), so a sample can have
+# 2-5 molecules of an insertion it does not carry and count towards n_mice.
+# A sample counts as a carrier ("carrier" TRUE) when its VAF is at least
+# --carrier-fraction (default 0.05) of the highest VAF of the site; n_carriers
+# is the number of carriers per site. An inherited site with one carrier
+# ("single_carrier" TRUE) was probably called "multi" because of hopped reads
+# and is a private insertion of that sample, to review with the candidates.
+# Single-mouse sites are carriers in their own sample.
+#
+# Source match: the VAF assumes that the insertion is captured as efficiently
+# as its source, which holds when the source is an identical copy.
+# "source_identical" is TRUE when the BLAT identity of the insertion's LTR
+# ends to its best source (best_hit_identity, rule 5) is at least
+# --identical-min (default 100). A non-identical source (a related element,
+# e.g. from a non-reference strain) can be captured less efficiently, and the
+# VAF can then be much too low.
+#
 # Usage:
 #   Rscript partridge/calculate_vaf.R \
 #     --insertions test_data/isa_hmmer2_out.xlsx \
 #     --source-coverage test_data/isa.audit.source_coverage.xlsx \
-#     --output test_data/isa.vaf.xlsx [--conf-level 0.95]
+#     --output test_data/isa.vaf.xlsx [--conf-level 0.95] \
+#     [--carrier-fraction 0.05] [--identical-min 100]
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -34,7 +53,11 @@ suppressPackageStartupMessages({
 })
 
 parse_args <- function(args) {
-  defaults <- list(conf_level = "0.95")
+  defaults <- list(
+    conf_level = "0.95",
+    carrier_fraction = "0.05",
+    identical_min = "100"
+  )
   required <- c("insertions", "source_coverage", "output")
   if (length(args) %% 2 != 0 || !all(startsWith(args[c(TRUE, FALSE)], "--"))) {
     stop("arguments must be given as --key value pairs")
@@ -48,7 +71,15 @@ parse_args <- function(args) {
       paste0("--", gsub("_", "-", missing), collapse = ", ")
     )
   }
-  opts$conf_level <- as.numeric(opts$conf_level)
+  for (key in c("conf_level", "carrier_fraction", "identical_min")) {
+    opts[[key]] <- as.numeric(opts[[key]])
+    if (is.na(opts[[key]])) {
+      stop("--", gsub("_", "-", key), " must be a number")
+    }
+  }
+  if (opts$carrier_fraction < 0 || opts$carrier_fraction > 1) {
+    stop("--carrier-fraction must be between 0 and 1")
+  }
   opts
 }
 
@@ -107,6 +138,51 @@ ci <- t(vapply(
 ))
 vaf$vaf_ci_lower <- ci[, 1]
 vaf$vaf_ci_upper <- ci[, 2]
+
+# Inherited: found in several samples (n_mice from collect_insertions.R)
+inherited <- if ("n_mice" %in% names(vaf)) {
+  (as.numeric(vaf$n_mice) > 1) %in% TRUE
+} else {
+  rep(FALSE, nrow(vaf))
+}
+
+# Carriers: VAF of at least carrier_fraction of the site's highest VAF.
+# Rows without a VAF are not carriers; with no VAF at the site at all,
+# n_carriers is 0
+vaf <- vaf |>
+  group_by(name) |>
+  mutate(
+    site_max_vaf = if (any(!is.na(vaf))) max(vaf, na.rm = TRUE) else NA_real_,
+    carrier = !is.na(vaf) &
+      n > 0 &
+      vaf >= opts$carrier_fraction * site_max_vaf,
+    n_carriers = sum(carrier)
+  ) |>
+  ungroup()
+vaf$single_carrier <- inherited & vaf$n_carriers == 1
+vaf$source_identical <- if ("best_hit_identity" %in% names(vaf)) {
+  as.numeric(vaf$best_hit_identity) >= opts$identical_min
+} else {
+  NA
+}
+
+hopped <- vaf[inherited & vaf$n > 0 & !vaf$carrier & !is.na(vaf$vaf), ]
+if (nrow(hopped) > 0) {
+  message(
+    nrow(hopped),
+    " inherited site/sample row(s) with reads below ",
+    opts$carrier_fraction,
+    " of the site's highest VAF (probably index hopping): not carriers"
+  )
+}
+single <- vaf |> filter(single_carrier, carrier)
+if (nrow(single) > 0) {
+  message(
+    nrow(single),
+    " inherited site(s) with one carrier (review as private insertions): ",
+    paste0(single$name, " (", single$Expt.ID, ")", collapse = ", ")
+  )
+}
 
 no_coverage <- sum(is.na(vaf$vaf))
 if (no_coverage > 0) {

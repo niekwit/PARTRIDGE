@@ -63,6 +63,8 @@ VAF = {
     "classification_column": "possible_novel_insertion",
     "include_multi": True,
     "conf_level": 0.95,
+    "carrier_fraction": 0.05,
+    "identical_min": 100,
     **config.get("vaf", {}),
 }
 VAF_SITES = VAF["site_table"] or "results/insertions/flagged_insertions.xlsx"

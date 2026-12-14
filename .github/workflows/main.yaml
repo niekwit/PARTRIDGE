@@ -52,7 +52,7 @@ jobs:
           args: "--sdm conda --show-failed-logs --cores 2 --conda-cleanup-pkgs cache"
 
       # the test insertion (GRCm39 15:98805467, contig position 15:10000 of
-      # the mini reference) must pass all rules and get a VAF
+      # the mini reference) must pass all rules and get a VAF, as a carrier
       - name: Check test results
         shell: bash -el {0}
         run: |
@@ -66,7 +66,9 @@ jobs:
           vaf = pd.read_excel(f"{res}/vaf/vaf.xlsx")
           vaf = vaf[vaf["name"] == "15:10000"]
           assert len(vaf) == 1 and vaf["vaf"].iloc[0] > 0, vaf.T
-          print(vaf[["name", "Expt.ID", "n", "source_coverage", "vaf"]])
+          assert vaf["carrier"].iloc[0] and not vaf["single_carrier"].iloc[0], vaf.T
+          cols = ["name", "Expt.ID", "n", "source_coverage", "vaf"]
+          print(vaf[cols + ["n_carriers", "source_identical"]])
           EOF
 
       - name: Test report

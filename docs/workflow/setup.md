@@ -67,6 +67,8 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 | `vaf.classification_column` | TRUE/FALSE column of the site table that selects the sites (`classification` for a validated audit table). | `possible_novel_insertion` |
 | `vaf.include_multi` | Also estimate the VAF of inherited sites in every sample, as a germline control; their source is found on the reads of all samples pooled. | `true` |
 | `vaf.conf_level` | Confidence level of the VAF interval. | `0.95` |
+| `vaf.carrier_fraction` | A sample carries an inherited site only if its VAF is at least this fraction of the site's highest VAF. Lower VAFs come from index hopping (see [Allele frequencies](output.md#allele-frequencies)). | `0.05` |
+| `vaf.identical_min` | BLAT identity (%) of the insertion's LTR ends to its source at or above which the source counts as identical (`source_identical`). | `100` |
 | `plots.circos_include_strain_segment` | Draw sites marked `on_strain_segment` (probably inherited, see [Strain segments](strain_segments.md)) in `novel_insertions_circos.pdf`. | `true` |
 | `strain_segments` | SNP calling and filter settings of the strain-segment analysis, see below. | |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC. | `2` |

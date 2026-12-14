@@ -135,7 +135,10 @@ Rscript partridge/calculate_vaf.R --insertions isa_hmmer2_out.xlsx \
 [`cluster_source_coverage.R`](../reference/generated/cluster_source_coverage.md) counts the unique
 molecules spanning the edges of each source element;
 [`calculate_vaf.R`](../reference/generated/calculate_vaf.md) divides the insertion support by it
-and gives an exact 95% confidence interval (`stats::poisson.test`).
+and gives an exact 95% confidence interval (`stats::poisson.test`). It also marks the carriers of
+inherited sites, discounting samples with only index-hopped reads (`--carrier-fraction`), and
+whether the source is identical to the insertion (`--identical-min`); a VAF from a non-identical
+source can be too low. See [Allele frequencies](../workflow/output.md#allele-frequencies).
 
 The workflow runs this step itself, see [Allele frequencies](../workflow/output.md#allele-frequencies).
 With `--classification-column possible_novel_insertion`, `cluster_source_coverage.R` takes the
