@@ -31,6 +31,8 @@ jobs:
         with:
           directory: snakemake
           snakefile: snakemake/workflow/Snakefile
+          # common.smk reads config/metadata.xlsx with pandas
+          stagein: "pip install openpyxl"
           args: "--lint"
 
   Testing:
@@ -46,6 +48,7 @@ jobs:
         with:
           directory: snakemake/.test
           snakefile: snakemake/workflow/Snakefile
+          stagein: "pip install openpyxl"
           args: "--sdm conda --show-failed-logs --cores 2 --conda-cleanup-pkgs cache --all-temp"
 
       - name: Test report
@@ -53,4 +56,5 @@ jobs:
         with:
           directory: snakemake/.test
           snakefile: snakemake/workflow/Snakefile
+          stagein: "pip install openpyxl"
           args: "--report report.zip"

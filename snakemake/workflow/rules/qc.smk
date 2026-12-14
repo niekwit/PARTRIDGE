@@ -6,20 +6,20 @@
 rule prepare_repeat_mask:
     output:
         genome_resources.repeat_mask_bed,
-    params:
-        url=genome_resources.repeat_mask_url,
     log:
         "logs/prepare_repeat_mask.log",
     conda:
         "../envs/get_genome.yaml"
     threads: 1
+    params:
+        url=genome_resources.repeat_mask_url,
     shell:
         "wget -q {params.url} -O {output}.gz 2> {log} ;"
         "zcat {output}.gz | "
-        "awk -F'\\t' -v OFS='\\t' "
+        "awk -F'\\t' -v OFS='\\t' -v sep=/ "
         '\'{{sub(/^chr/, "", $6); if ($6 == "M") $6 = "MT"; '
         "if ($6 !~ /^([0-9]+|X|Y|MT)$/) next; "
-        'print $6, $7, $8, $11 "/" $12, ".", $10, $12, $13}}\' '
+        'print $6, $7, $8, $11 sep $12, ".", $10, $12, $13}}\' '
         "> {output} 2>> {log} ;"
         "rm -f {output}.gz"
 
@@ -50,18 +50,18 @@ rule ervk_enrichment_qc:
         csv="results/qc/ervk_enrichment_qc.csv",
         plot="results/qc/ervk_enrichment_qc.pdf",
         bw=expand("results/mapped/{sample}.fully_matched.bw", sample=SAMPLES),
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "partridge/ervk_enrichment_qc.py"),
-        bam_dir=lambda wc, input: os.path.dirname(input["bams"][0]),
-        max_mismatches=config["ervk_qc"]["max_mismatches"],
     log:
         "logs/ervk_enrichment_qc.log",
+    conda:
+        "../envs/ervk_qc.yaml"
     # BAMs are processed in parallel, one process (and core) per BAM. Each
     # process holds a BAM's fragments in memory while writing its bigWig, so
     # this is capped rather than set to the number of samples.
     threads: 6
-    conda:
-        "../envs/ervk_qc.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/ervk_enrichment_qc.py"),
+        bam_dir=lambda wc, input: os.path.dirname(input["bams"][0]),
+        max_mismatches=config["ervk_qc"]["max_mismatches"],
     shell:
         "python {params.script} "
         "--bam-dir {params.bam_dir} "

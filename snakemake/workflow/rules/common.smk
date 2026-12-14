@@ -29,9 +29,7 @@ SAMPLES = samples()
 # Strain-segment detection (rules/strain_segments.smk): SNPs are called on
 # the autosomes and X (Ensembl names, no "chr" prefix); settings from
 # config.yaml "strain_segments", with these defaults for keys left out
-SNP_CHROMS = [
-    str(c) for c in range(1, 20 if GENOME.startswith("mm") else 23)
-] + ["X"]
+SNP_CHROMS = [str(c) for c in range(1, 20 if GENOME.startswith("mm") else 23)] + ["X"]
 STRAIN_SEGMENTS = {
     "min_mapq": 30,
     "min_baseq": 20,
@@ -47,6 +45,17 @@ STRAIN_SEGMENTS = {
     "min_density_fold": 10,
     **config.get("strain_segments", {}),
 }
+
+# Insertion VAF (rules/partridge.smk, source_coverage and calculate_vaf);
+# settings from config.yaml "vaf", with these defaults for keys left out
+VAF = {
+    "site_table": "",
+    "classification_column": "possible_novel_insertion",
+    "include_multi": True,
+    "conf_level": 0.95,
+    **config.get("vaf", {}),
+}
+VAF_SITES = VAF["site_table"] or "results/insertions/flagged_insertions.xlsx"
 
 
 indent = 21
@@ -65,9 +74,9 @@ def conda_version():
 cmdline = sys.argv[0]
 for i in range(1, len(sys.argv)):
     if sys.argv[i].startswith("-"):
-        cmdline += "\n" + (" " * indent) + sys.argv[i]
+        cmdline += f"\n{' ' * indent}{sys.argv[i]}"
     else:
-        cmdline += " " + sys.argv[i]
+        cmdline += f" {sys.argv[i]}"
 
 border_length = 70
 logger.info("=" * border_length)
@@ -78,16 +87,18 @@ logger.info("████████ ▀▀ █ ▀▀ ██ ▀▀▄██�
 logger.info("████████ ████ ██ ██ ██ ███ ████ ██ █▀ ▀██ ▀▀ ██ ▀▀▄██ ▀▀▀███████")
 logger.info("▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀")
 logger.info("")
+now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+logger.info(f"  Date:                {now}")
+logger.info(f"  Python:              {sys.version.split(' ')[0]}")
+logger.info(f"  Conda:               {conda_version()}")
+logger.info(f"  Snakemake:           {snakemake.__version__}")
+logger.info(f"  partridge-workflow:  {VERSION.replace('v', '')}")
 logger.info(
-    "  Date:                " + datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    f"  Genome:              {config['genome']} "
+    f"(Release {config['ensembl_genome_build']})"
 )
-logger.info("  Python:              " + str(sys.version.split(" ")[0]))
-logger.info("  Conda:               " + conda_version())
-logger.info("  Snakemake:           " + snakemake.__version__)
-logger.info("  partridge-workflow:  " + VERSION.replace("v", ""))
-logger.info("  Genome:              " + config["genome"] + f" (Release {config['ensembl_genome_build']})")
-logger.info("  Samples:             " + str(len(SAMPLES)))
-logger.info("  Command:             " + cmdline)
+logger.info(f"  Samples:             {len(SAMPLES)}")
+logger.info(f"  Command:             {cmdline}")
 logger.info("")
 
 # Print contents of profile if parsed from command line
@@ -95,12 +106,12 @@ logger.info("")
 if "--profile" in sys.argv:
     profile = sys.argv[sys.argv.index("--profile") + 1]
     file_ = os.path.join(profile, "config.yaml")
-    logger.info("  Using profile:     " + file_)
+    logger.info(f"  Using profile:     {file_}")
     counter = 0
     with open(file_, "r") as file:
         for line in file:
             if counter == 0:
-                logger.info("  Profile contents:  " + line.strip())
+                logger.info(f"  Profile contents:  {line.strip()}")
                 counter += 1
             else:
                 logger.info(" " * indent + line.strip())
@@ -112,5 +123,3 @@ logger.info("")
 
 def multi_sample_run(SAMPLES):
     return len(SAMPLES) > 1
-
-

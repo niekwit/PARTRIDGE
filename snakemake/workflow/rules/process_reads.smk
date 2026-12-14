@@ -23,9 +23,9 @@ rule bwa_mem2_index:
         "resources/{genome}.ann",
         "resources/{genome}.bwt.2bit.64",
         "resources/{genome}.pac",
-    threads: 12
     log:
         "logs/bwa-mem2_index/{genome}.log",
+    threads: 12
     wrapper:
         "v7.2.0/bio/bwa-mem2/index"
 
@@ -40,11 +40,11 @@ rule trim_galore_pe:
         report_rev="results/trimmed/reports/{sample}_R2_trimming_report.txt",
     log:
         "logs/trim_galore/{sample}.log",
+    conda:
+        "../envs/trim_galore.yml"
     threads: 6
     params:
         extra=config["trim_galore_args"],
-    conda:
-        "../envs/trim_galore.yml"
     wrapper:
         "v9.9.0/bio/trim_galore/pe"
 
@@ -59,7 +59,7 @@ rule bwa_mem2_mem:
         idx=expand(
             "resources/{genome}.fasta.{ext}",
             genome=GENOME,
-            ext=["amb", "ann", "bwt.2bit.64", "pac", "0123"]
+            ext=["amb", "ann", "bwt.2bit.64", "pac", "0123"],
         ),
     output:
         "results/mapped/{sample}.bam",
@@ -71,8 +71,8 @@ rule bwa_mem2_mem:
         # whose LTR part is longest align primarily to a reference IAP, so the
         # insertion-site junction is a supplementary alignment, and with hard
         # clipping its LTR bases are lost to isa_hmmer2.py
-        extra=r"-R '@RG\tID:{sample}\tSM:{sample}' "
-        + config.get("bwa_mem2_args", "-Y"),
+        # {{sample}}: f-string escape, filled in by Snakemake as a wildcard
+        extra=rf"-R '@RG\tID:{{sample}}\tSM:{{sample}}' {config.get('bwa_mem2_args', '-Y')}",
         sort="samtools",  # Can be 'none', 'samtools', or 'picard'.
         sort_order="coordinate",  # Can be 'coordinate' (default) or 'queryname'.
         sort_extra="",  # Extra args for samtools/picard sorts.
@@ -111,7 +111,7 @@ rule samtools_stats:
 # -----------------------------------------------------
 rule fastqc:
     input:
-        fastq="reads/{sample}_{read}_001.fastq.gz"
+        fastq="reads/{sample}_{read}_001.fastq.gz",
     output:
         html="results/fastqc/{sample}_{read}_fastqc.html",
         zip="results/fastqc/{sample}_{read}_fastqc.zip",

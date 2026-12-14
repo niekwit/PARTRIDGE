@@ -1,8 +1,8 @@
 # Workflow overview
 
 The Snakemake workflow in `snakemake/` runs PARTRIDGE steps 1-4, the automated pre-screen of the
-step 5 rules and a strain-background analysis, from FASTQ files to flagged insertion sites, QC
-reports and plots.
+step 5 rules, a strain-background analysis and step 6 (allele frequencies), from FASTQ files to
+flagged insertion sites with their VAF, QC reports and plots.
 
 1. Download the reference genome from Ensembl.
 2. Build the `bwa-mem2` index.
@@ -25,11 +25,18 @@ reports and plots.
     ([`strain_segments.py`](../reference/generated/strain_segments.md)).
 12. Check every single-animal site against validation rules 1-5, flag possible novel insertions,
     and mark sites on a strain segment
-    ([`flag_novel_insertions.py`](../reference/generated/flag_novel_insertions.md)).
-13. Plots: circos plots of the flagged insertions per sample, inherited insertions over the
-    chromosomes, and the non-reference SNP blocks per sample.
+    ([`flag_novel_insertions.py`](../reference/generated/flag_novel_insertions.md)). Inherited
+    sites are checked too, on the reads of all samples pooled, to find their source element, but
+    never flagged.
+13. Estimate the variant allele frequency (VAF) of the flagged and the inherited sites from the
+    coverage of their source element
+    ([step 6](../analysis/steps.md#step-6-measure-source-virus-coverage),
+    [`cluster_source_coverage.R`](../reference/generated/cluster_source_coverage.md),
+    [`calculate_vaf.R`](../reference/generated/calculate_vaf.md)).
+14. Plots: circos plots of the flagged insertions per sample, inherited insertions over the
+    chromosomes, the non-reference SNP blocks per sample, and the VAF by group.
 
-Source virus coverage ([step 6](../analysis/steps.md#step-6-measure-source-virus-coverage)) needs
-manually validated insertions and is not part of the workflow.
+The VAF in the workflow uses the automated flag and the BLAT source of rule 5. After manual
+validation, rerun it on the validated sites, see [After the workflow](review.md).
 
 Next: [Set up an analysis](setup.md).

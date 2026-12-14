@@ -12,15 +12,15 @@ rule plot_novel_insertions_circos:
         fai=f"{genome_resources.fasta}.fai",
     output:
         "results/plots/novel_insertions_circos.pdf",
+    log:
+        "logs/plots/plot_novel_insertions_circos.log",
+    conda:
+        "../envs/plot_insertions.yaml"
     params:
         script=os.path.join(PARTRIDGE_DIR, "scripts/plot_novel_insertions_circos.R"),
         include_strain_segment=str(
             bool(config.get("plots", {}).get("circos_include_strain_segment", True))
         ).upper(),
-    log:
-        "logs/plots/plot_novel_insertions_circos.log",
-    conda:
-        "../envs/plot_insertions.yaml"
     shell:
         "Rscript {params.script} "
         "--flagged-xlsx {input.flagged} "
@@ -38,14 +38,37 @@ rule plot_inherited_insertions:
         fai=f"{genome_resources.fasta}.fai",
     output:
         "results/plots/inherited_insertions_chromosomes.pdf",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "scripts/plot_inherited_insertions.R"),
     log:
         "logs/plots/plot_inherited_insertions.log",
     conda:
         "../envs/plot_insertions.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/plot_inherited_insertions.R"),
     shell:
         "Rscript {params.script} "
         "--flagged-xlsx {input.flagged} "
         "--fai {input.fai} "
+        "--output {output} > {log} 2>&1"
+
+
+# VAF of the sites by group (somatic candidates, on a strain segment,
+# inherited): inherited sites are germline (about 0.5 or 1), so strain-segment
+# sites should look like them and somatic insertions lie well below
+rule plot_vaf:
+    input:
+        vaf="results/vaf/vaf.xlsx",
+        # on_strain_segment, when the VAF site table lacks it
+        flagged="results/insertions/flagged_insertions.xlsx",
+    output:
+        "results/plots/vaf.pdf",
+    log:
+        "logs/plots/plot_vaf.log",
+    conda:
+        "../envs/plot_insertions.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/plot_vaf.R"),
+    shell:
+        "Rscript {params.script} "
+        "--vaf-xlsx {input.vaf} "
+        "--flagged-xlsx {input.flagged} "
         "--output {output} > {log} 2>&1"

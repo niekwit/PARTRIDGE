@@ -6,8 +6,9 @@ that pass all of them as possible novel insertions.
 No site is removed: every row of the audit table is written back out, with
 one set of columns per rule and a final "possible_novel_insertion" flag.
 The flag is a pre-screen to prioritise manual validation, not a replacement
-for it; the "classification" column used by 06_cluster_source_coverage.R is
-left for you to fill in.
+for it; the "classification" column used by cluster_source_coverage.R is
+left for you to fill in (the workflow uses possible_novel_insertion and the
+rule-5 "source" for its VAF, with --classification-column).
 
 Input
 -----
@@ -15,7 +16,14 @@ Input
               "seqname", "strand", "first_bp", "mouse").
 --bam/--sample  one or more coordinate-sorted, indexed BAMs with the Expt.ID
               of each (same order). Rows whose "mouse" matches none of the
-              samples (e.g. "multi") are kept but not evaluated.
+              samples (e.g. "multi") are kept but not evaluated, unless
+              --multi-sources is given.
+--multi-sources  also evaluate the "multi" rows (sites found in several
+              samples), on the clips of all BAMs pooled, mainly to find their
+              source element: inherited insertions are germline (VAF about
+              0.5 or 1) and serve as a positive control for the VAF
+              (calculate_vaf.R). They get the rule columns but are never
+              flagged as possible novel insertions.
 --genome      indexed reference FASTA (samtools faidx), used for the TSD
               sequence and, unless --blat-db is given, as the BLAT database.
 --rmsk        optional RepeatMasker annotation, either UCSC rmsk.txt(.gz) or
@@ -306,6 +314,12 @@ def parse_args():
         help="rule 5: move source edges to RepeatMasker edges within N bp (0: off)",
     )
     p.add_argument("--max-candidates", type=int, default=20, help="listed sources")
+    p.add_argument(
+        "--multi-sources",
+        action="store_true",
+        help="also evaluate 'multi' sites on the clips of all BAMs pooled, to "
+        "find their source (VAF control); they are never flagged",
+    )
     p.add_argument(
         "--cluster-tests",
         help="annotation 6: cluster_tests.tsv from strain_segments.py (a "
@@ -630,6 +644,9 @@ def run_blat(blat, db, queries, extra_args):
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
         hits = pd.read_csv(psl, sep="\t", header=None, names=PSL_COLUMNS)
     hits["qName"] = hits["qName"].astype(str)
+    if hits.empty:
+        # apply() on an empty frame returns a frame, not a column
+        return hits.assign(identity=[], score=[], query_cov=[])
     hits["identity"] = 100.0 - hits.apply(psl_milli_bad, axis=1) * 0.1
     hits["score"] = (
         hits.matches
@@ -861,10 +878,13 @@ RULES = [
         "Clips are soft clips of at "
         "least {min_clip_len} bp whose junction lies within {window} bp of "
         "first_bp. Sites whose 'mouse' matches no sample (e.g. 'multi') are "
-        "not evaluated and never flagged.",
+        "not evaluated and never flagged; with multi_sources, 'multi' sites "
+        "are evaluated on the clips of all samples pooled (to find their "
+        "source for the VAF) but still never flagged.",
         [
             ("window", "bp around first_bp searched for clips"),
             ("min_clip_len", "shortest soft clip counted, bp"),
+            ("multi_sources", "evaluate 'multi' sites on all samples' clips"),
         ],
     ),
 ]
@@ -974,6 +994,105 @@ def rules_table(args):
     return pd.DataFrame(rows)
 
 
+def evaluate_site(bams, row, args, genome, repeats, repeat_re):
+    """
+    Apply rules 1-4 to one site and build its rule-5 BLAT query.
+
+    Parameters
+    ----------
+    bams : list of pysam.AlignmentFile
+        BAMs whose clips are pooled: the site's sample, or all samples for a
+        "multi" site.
+    row : pandas.Series
+        Audit table row ("seqname", "first_bp").
+    args : argparse.Namespace
+        Parsed arguments.
+    genome : pysam.FastaFile
+        Reference, for the TSD sequence.
+    repeats : dict or None
+        RepeatMasker intervals per chromosome (rule 2), or None.
+    repeat_re : re.Pattern
+        Repeats that fail rule 2.
+
+    Returns
+    -------
+    tuple
+        (res, query): the new columns of the site, and the BLAT query or None.
+    """
+    seqname, first_bp = str(row["seqname"]), int(row["first_bp"])
+    right, left = Side(), Side()
+    for bam in bams:
+        r, l = collect_clips(bam, seqname, first_bp, args.window, args.min_clip_len)
+        right.clips.extend(r.clips)
+        left.clips.extend(l.clips)
+
+    evaluate_side(right, first_bp, args.max_shift, toward_genome=-1)
+    evaluate_side(left, first_bp, args.max_shift, toward_genome=+1)
+    res = {
+        "evaluated": True,
+        "n_right_clips": len(right.clips),
+        "n_left_clips": len(left.clips),
+        "right_breakpoint": right.breakpoint,
+        "left_breakpoint": left.breakpoint,
+        "right_ltr_max_len": right.max_ltr_len,
+        "left_ltr_max_len": left.max_ltr_len,
+        "rule1_ltr_coverage": right.max_ltr_len > args.min_ltr_len
+        and left.max_ltr_len > args.min_ltr_len,
+    }
+
+    # rule 4 (TSD) first: rule 2 uses its interval
+    tsd_start, tsd_end = left.breakpoint, right.breakpoint
+    if tsd_start is not None and tsd_end is not None:
+        tsd_len = tsd_end - tsd_start + 1
+        res["tsd"] = f"{seqname}:{tsd_start}-{tsd_end}"
+        res["tsd_len"] = tsd_len
+        res["tsd_seq"] = (
+            genome.fetch(seqname, tsd_start - 1, tsd_end).upper() if tsd_len > 0 else ""
+        )
+        res["rule4_tsd"] = args.min_tsd <= tsd_len <= args.max_tsd
+    else:
+        res["rule4_tsd"] = False
+
+    if repeats is not None:
+        lo = (tsd_start if tsd_start is not None else first_bp) - 1
+        hi = tsd_end if tsd_end is not None else first_bp
+        lo, hi = lo - args.repeat_flank, hi + args.repeat_flank
+        rep = repeats.get(seqname)
+        hit = rep[(rep.start < hi) & (rep.end > lo)] if rep is not None else []
+        res["overlapping_repeats"] = ";".join(hit["name"]) if len(hit) else ""
+        blocking = (
+            [
+                n
+                for n, f in zip(hit["name"], hit["family"])
+                if repeat_re.search(f"{n}/{f}")
+            ]
+            if len(hit)
+            else []
+        )
+        res["blocking_repeats"] = ";".join(blocking)
+        res["rule2_not_repetitive"] = not blocking
+
+    n_discordant = right.n_discordant + left.n_discordant
+    n_clips = len(right.clips) + len(left.clips)
+    res["n_discordant_clips"] = n_discordant
+    res["discordant_frac"] = round(n_discordant / n_clips, 4) if n_clips else None
+    res["rule3_concordant_ltr_start"] = (
+        bool(right.clips and left.clips)
+        and n_discordant <= args.max_discordant_frac * n_clips
+    )
+
+    q = None
+    if right.consensus and left.consensus:
+        # both consensuses are junction-first, so [:n] keeps the
+        # n bp next to the junction; the left one is reversed
+        # back to the + strand
+        n = args.max_query_side or None
+        q = right.consensus[:n] + left.consensus[:n][::-1]
+        res["blat_query"] = q
+    res["rule5_source_ltr_pair"] = False
+    return res, q
+
+
 def main():
     args = parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -1002,85 +1121,28 @@ def main():
         logger.info("%s: %d sites", sample, len(rows))
         with pysam.AlignmentFile(bam_path) as bam:
             for idx, row in rows.iterrows():
-                seqname, first_bp = str(row["seqname"]), int(row["first_bp"])
-                right, left = collect_clips(
-                    bam, seqname, first_bp, args.window, args.min_clip_len
+                results[idx], q = evaluate_site(
+                    [bam], row, args, genome, repeats, repeat_re
                 )
-                evaluate_side(right, first_bp, args.max_shift, toward_genome=-1)
-                evaluate_side(left, first_bp, args.max_shift, toward_genome=+1)
-                res = {
-                    "evaluated": True,
-                    "n_right_clips": len(right.clips),
-                    "n_left_clips": len(left.clips),
-                    "right_breakpoint": right.breakpoint,
-                    "left_breakpoint": left.breakpoint,
-                    "right_ltr_max_len": right.max_ltr_len,
-                    "left_ltr_max_len": left.max_ltr_len,
-                    "rule1_ltr_coverage": right.max_ltr_len > args.min_ltr_len
-                    and left.max_ltr_len > args.min_ltr_len,
-                }
-
-                # rule 4 (TSD) first: rule 2 uses its interval
-                tsd_start, tsd_end = left.breakpoint, right.breakpoint
-                if tsd_start is not None and tsd_end is not None:
-                    tsd_len = tsd_end - tsd_start + 1
-                    res["tsd"] = f"{seqname}:{tsd_start}-{tsd_end}"
-                    res["tsd_len"] = tsd_len
-                    res["tsd_seq"] = (
-                        genome.fetch(seqname, tsd_start - 1, tsd_end).upper()
-                        if tsd_len > 0
-                        else ""
-                    )
-                    res["rule4_tsd"] = args.min_tsd <= tsd_len <= args.max_tsd
-                else:
-                    res["rule4_tsd"] = False
-
-                if repeats is not None:
-                    lo = (tsd_start if tsd_start is not None else first_bp) - 1
-                    hi = tsd_end if tsd_end is not None else first_bp
-                    lo, hi = lo - args.repeat_flank, hi + args.repeat_flank
-                    rep = repeats.get(seqname)
-                    hit = (
-                        rep[(rep.start < hi) & (rep.end > lo)]
-                        if rep is not None
-                        else []
-                    )
-                    res["overlapping_repeats"] = (
-                        ";".join(hit["name"]) if len(hit) else ""
-                    )
-                    blocking = (
-                        [
-                            n
-                            for n, f in zip(hit["name"], hit["family"])
-                            if repeat_re.search(f"{n}/{f}")
-                        ]
-                        if len(hit)
-                        else []
-                    )
-                    res["blocking_repeats"] = ";".join(blocking)
-                    res["rule2_not_repetitive"] = not blocking
-
-                n_discordant = right.n_discordant + left.n_discordant
-                n_clips = len(right.clips) + len(left.clips)
-                res["n_discordant_clips"] = n_discordant
-                res["discordant_frac"] = (
-                    round(n_discordant / n_clips, 4) if n_clips else None
-                )
-                res["rule3_concordant_ltr_start"] = (
-                    bool(right.clips and left.clips)
-                    and n_discordant <= args.max_discordant_frac * n_clips
-                )
-
-                if right.consensus and left.consensus:
-                    # both consensuses are junction-first, so [:n] keeps the
-                    # n bp next to the junction; the left one is reversed
-                    # back to the + strand
-                    n = args.max_query_side or None
-                    q = right.consensus[:n] + left.consensus[:n][::-1]
-                    res["blat_query"] = q
+                if q:
                     queries[str(idx)] = q
-                res["rule5_source_ltr_pair"] = False
-                results[idx] = res
+
+    # "multi" sites (found in several samples): clips of all samples pooled,
+    # to find the source of these inherited insertions (VAF control)
+    multi = audit.index[audit["mouse"].astype(str) == "multi"]
+    if args.multi_sources and len(multi):
+        logger.info("multi: %d sites, clips of %d samples", len(multi), len(bam_of))
+        bams = [pysam.AlignmentFile(p) for p in bam_of.values()]
+        try:
+            for idx in multi:
+                results[idx], q = evaluate_site(
+                    bams, audit.loc[idx], args, genome, repeats, repeat_re
+                )
+                if q:
+                    queries[str(idx)] = q
+        finally:
+            for bam in bams:
+                bam.close()
 
     if queries:
         hits = run_blat(blat, args.blat_db or args.genome, queries, args.blat_args)
@@ -1114,19 +1176,26 @@ def main():
         "4": "rule4_tsd",
         "5": "rule5_source_ltr_pair",
     }
-    for res in results.values():
+    is_multi = audit["mouse"].astype(str) == "multi"
+    for idx, res in results.items():
         failed = [k for k, col in rules.items() if col in res and not res[col]]
         res["failed_rules"] = ",".join(failed)
         res["rules_not_evaluated"] = ",".join(
             k for k, c in rules.items() if c not in res
         )
-        res["possible_novel_insertion"] = not failed
+        # inherited ("multi") sites are evaluated only for their source
+        res["possible_novel_insertion"] = not failed and not is_multi[idx]
 
     new = pd.DataFrame.from_dict(results, orient="index").convert_dtypes()
+    # "source" is only set for sites with a source pair; keep the column when
+    # there is none, for cluster_source_coverage.R
+    if "source" not in new:
+        new["source"] = pd.Series(pd.NA, index=new.index, dtype="string")
     out = audit.join(new).join(
         strain_segment_columns(audit, read_clusters(args.cluster_tests), args)
     )
-    # rows not evaluated (no BAM for their "mouse") are never flagged
+    # rows not evaluated (no BAM for their "mouse", or "multi" without
+    # --multi-sources) are never flagged
     for col in ("evaluated", "possible_novel_insertion"):
         out[col] = out[col].fillna(False).astype(bool)
     if args.output.endswith(".xlsx"):

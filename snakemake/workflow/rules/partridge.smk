@@ -57,13 +57,13 @@ rule collect_insertions:
         germline_pdf="results/insertions/germline.pdf",
         table="results/insertions/aggregated_insertions_table.xlsx",
         audit="results/insertions/manual_review_audit_table.xlsx",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "scripts/collect_insertions.R"),
-        merge_distance=config.get("collect_insertions", {}).get("merge_distance", 5),
     log:
         "logs/partridge/collect_insertions.log",
     conda:
         "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/collect_insertions.R"),
+        merge_distance=config.get("collect_insertions", {}).get("merge_distance", 5),
     shell:
         "Rscript {params.script} "
         "--tsv {input.tsv} "
@@ -87,12 +87,12 @@ rule collect_evidence:
         bai="results/mapped/{sample}.bam.bai",
     output:
         "results/evidence/{sample}.evidence.fa.gz",
-    params:
-        script=os.path.join(PARTRIDGE_DIR, "partridge/collect_evidence.py"),
     log:
         "logs/partridge/collect_evidence/{sample}.log",
     conda:
         "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/collect_evidence.py"),
     shell:
         "python {params.script} "
         "--audit-xlsx {input.audit} "
@@ -131,7 +131,8 @@ rule fa_to_twobit:
 # Applies the manual validation rules (PARTRIDGE step 5, rules 1-5) to every
 # somatic site in the audit table and flags sites that pass all of them as
 # possible novel insertions. No site is removed; germline ("multi") sites are
-# kept but not evaluated. The flag is a pre-screen for manual validation, not
+# kept and never flagged, but with vaf: include_multi they are evaluated on
+# the clips of all samples pooled to find their source (VAF control). The flag is a pre-screen for manual validation, not
 # a replacement for it. Annotation 6 (on_strain_segment) marks sites in a
 # cluster on a non-reference strain segment (rules/strain_segments.smk), so
 # that rule runs first; cluster_tests.tsv is missing when there are no
@@ -148,6 +149,10 @@ rule flag_novel_insertions:
         strain_segments="results/strain_segments/tables",
     output:
         "results/insertions/flagged_insertions.xlsx",
+    log:
+        "logs/partridge/flag_novel_insertions.log",
+    conda:
+        "../envs/flag_novel_insertions.yaml"
     params:
         script=os.path.join(PARTRIDGE_DIR, "partridge/flag_novel_insertions.py"),
         samples=SAMPLES,
@@ -155,10 +160,7 @@ rule flag_novel_insertions:
         max_cluster_q=STRAIN_SEGMENTS["max_cluster_q"],
         min_cluster_odds=STRAIN_SEGMENTS["min_cluster_odds"],
         min_density_fold=STRAIN_SEGMENTS["min_density_fold"],
-    log:
-        "logs/partridge/flag_novel_insertions.log",
-    conda:
-        "../envs/flag_novel_insertions.yaml"
+        multi_sources="--multi-sources" if VAF["include_multi"] else "",
     shell:
         "python {params.script} "
         "--audit-xlsx {input.audit} "
@@ -171,5 +173,62 @@ rule flag_novel_insertions:
         "--max-cluster-q {params.max_cluster_q} "
         "--min-cluster-odds {params.min_cluster_odds} "
         "--min-density-fold {params.min_density_fold} "
+        "{params.multi_sources} "
         "--output {output} "
         "{params.extra} > {log} 2>&1"
+
+
+# PARTRIDGE step 6: unique molecules spanning the two outer edges of the
+# source element of every selected site (config.yaml "vaf"), in the sample
+# with the site, or in every sample for inherited ("multi") sites. The per-
+# sample table gives every source in every sample, to compare capture
+# efficiency between samples.
+rule source_coverage:
+    input:
+        sites=VAF_SITES,
+        bams=expand("results/mapped/{sample}.bam", sample=SAMPLES),
+        bais=expand("results/mapped/{sample}.bam.bai", sample=SAMPLES),
+    output:
+        table="results/vaf/source_coverage.xlsx",
+        per_sample="results/vaf/source_coverage_per_sample.xlsx",
+    log:
+        "logs/partridge/source_coverage.log",
+    conda:
+        "../envs/partridge.yaml"
+    # one process per source/sample pair at a time
+    threads: 8
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "scripts/cluster_source_coverage.R"),
+        classification_column=VAF["classification_column"],
+        include_multi="--include-multi" if VAF["include_multi"] else "",
+    shell:
+        "Rscript {params.script} "
+        "--bam {input.bams} "
+        "--audit-xlsx {input.sites} "
+        "--classification-column {params.classification_column} "
+        "{params.include_multi} "
+        "--threads {threads} "
+        "--output-xlsx {output.table} "
+        "--source-table-xlsx {output.per_sample} > {log} 2>&1"
+
+
+# VAF = insertion molecules / source molecules, with an exact Poisson CI
+rule calculate_vaf:
+    input:
+        insertions="results/insertions/aggregated_insertions_table.xlsx",
+        coverage="results/vaf/source_coverage.xlsx",
+    output:
+        "results/vaf/vaf.xlsx",
+    log:
+        "logs/partridge/calculate_vaf.log",
+    conda:
+        "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/calculate_vaf.R"),
+        conf_level=VAF["conf_level"],
+    shell:
+        "Rscript {params.script} "
+        "--insertions {input.insertions} "
+        "--source-coverage {input.coverage} "
+        "--conf-level {params.conf_level} "
+        "--output {output} > {log} 2>&1"

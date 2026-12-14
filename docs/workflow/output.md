@@ -27,6 +27,10 @@ results/
 │   └── germline.pdf
 ├── evidence/
 │   └── {sample}.evidence.fa.gz
+├── vaf/
+│   ├── source_coverage.xlsx
+│   ├── source_coverage_per_sample.xlsx
+│   └── vaf.xlsx
 ├── strain_segments/
 │   ├── snps.vcf.gz
 │   └── tables/
@@ -36,7 +40,8 @@ results/
 └── plots/
     ├── novel_insertions_circos.pdf
     ├── inherited_insertions_chromosomes.pdf
-    └── snp_blocks.pdf
+    ├── snp_blocks.pdf
+    └── vaf.pdf
 ```
 
 ## Insertions
@@ -58,7 +63,8 @@ results/
     `possible_novel_insertion` for sites that pass all rules.
   - `on_strain_segment` (annotation 6) and `strain_segment`: sites in a cluster on a
     non-reference strain segment of their sample, see [Strain segments](strain_segments.md).
-  - Inherited (`multi`) sites are kept but not evaluated.
+  - Inherited (`multi`) sites are never flagged. With `vaf: include_multi` (default) they are
+    checked on the clipped reads of all samples pooled, to find their `source` for the VAF.
   - The second sheet, `rules`, explains each rule and lists the parameter values used.
 
 `insertions/somatic.pdf`, `insertions/germline.pdf`
@@ -68,6 +74,38 @@ results/
 `evidence/{sample}.evidence.fa.gz`
 : Output of `collect_evidence.py` for the single-animal sites of a sample: clipped sequences and
   mates, see [step 4](../analysis/steps.md#step-4-gather-evidence-sequences).
+
+## Allele frequencies
+
+The variant allele frequency (VAF) of a site is the number of unique molecules supporting the
+insertion (`n` of `aggregated_insertions_table.xlsx`) divided by the number of unique molecules
+spanning the outer edges of its source element in the same sample (`source_coverage`), see
+[step 6](../analysis/steps.md#step-6-measure-source-virus-coverage). The sites are selected with
+the `vaf` settings of `config.yaml`: by default the sites with `possible_novel_insertion` TRUE in
+`flagged_insertions.xlsx`, with the BLAT `source` of rule 5, and the inherited sites.
+
+`vaf/vaf.xlsx`
+: One row per site and sample with the columns of the site table, `n`, `score`,
+  `source_coverage`, `vaf` and its exact confidence interval (`vaf_ci_lower`, `vaf_ci_upper`,
+  `stats::poisson.test`). Inherited sites (`n_mice` > 1) have one row per sample, with `n` = 0 in
+  samples without the site.
+
+`vaf/source_coverage.xlsx`
+: The site table with `source_coverage` and `vaf_site` (TRUE for the sites used).
+
+`vaf/source_coverage_per_sample.xlsx`
+: Coverage of every source element in every sample, to compare capture efficiency between
+  samples.
+
+Reading the VAF:
+- Inherited sites are germline: about 0.5 (heterozygous) or 1 (homozygous) in the samples that
+  carry them. They are a check on the estimate. Sources that are not sequence-identical to the
+  inserted copy are captured with a different efficiency, so expect a spread.
+- Somatic insertions are present in a fraction of the cells and have a VAF well below 0.5.
+- Single-animal sites marked `on_strain_segment` are probably inherited polymorphisms and should
+  look like the inherited sites. A single-animal site with a VAF near 0.5 that is not on a strain
+  segment can be a de novo germline insertion, present in all cells of that animal.
+- Sites without a source (rule 5 failed) get no VAF.
 
 ## Strain segments
 
@@ -96,6 +134,12 @@ results/
 `plots/inherited_insertions_chromosomes.pdf`
 : Inherited (`multi`) sites over the chromosomes; the height of each line is the number of samples
   with the site.
+
+`plots/vaf.pdf`
+: VAF of the sites in three groups: somatic candidates, single-animal sites on a strain segment,
+  and inherited sites in the samples that carry them. One point per site and sample with its
+  confidence interval, on a log scale, with the median per group and dashed lines at 0.5 and 1.
+  See [Allele frequencies](#allele-frequencies) for how to read it.
 
 `plots/snp_blocks.pdf`
 : Non-reference SNP fractions per sample and chromosome, with the single-animal sites, see

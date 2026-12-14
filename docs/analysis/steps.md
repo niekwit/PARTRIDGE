@@ -137,8 +137,14 @@ molecules spanning the edges of each source element;
 [`calculate_vaf.R`](../reference/generated/calculate_vaf.md) divides the insertion support by it
 and gives an exact 95% confidence interval (`stats::poisson.test`).
 
+The workflow runs this step itself, see [Allele frequencies](../workflow/output.md#allele-frequencies).
+With `--classification-column possible_novel_insertion`, `cluster_source_coverage.R` takes the
+sites and sources straight from `flagged_insertions.xlsx`; `--include-multi` adds the inherited
+sites as a germline control.
+
 :::{note}
 `cluster_source_coverage.R` replaces the original `scripts/06_cluster_source_coverage.R`, whose
 window at the 5' edge of the source lies entirely inside the 5' LTR. On the test data the
-original reports a source coverage of 287 instead of 191.
+original reports a source coverage of 287 instead of 187 (it also made each read one base longer
+than its alignment, which counts reads that end one base short of a window).
 :::
