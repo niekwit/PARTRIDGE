@@ -292,28 +292,31 @@ message(paste(
   collapse = "\n"
 ))
 
+# c() drops the NULL of a missing line, so no blank line is left
 caption <- paste(
-  paste(
-    "One point per site and sample, with its exact confidence interval",
-    "(calculate_vaf.R). Bars: median per group."
-  ),
-  "Dashed lines: germline heterozygous (0.5) and homozygous (1).",
-  if (any(vaf$source_match == "Not identical")) {
+  c(
     paste(
-      "Triangles: source not identical to the insertion; the VAF can be",
-      "too low because the insertion is captured less efficiently."
+      "One point per site and sample, with its exact confidence interval",
+      "(calculate_vaf.R). Bars: median per group."
+    ),
+    "Dashed lines: germline heterozygous (0.5) and homozygous (1).",
+    if (any(vaf$source_match == "Not identical")) {
+      paste(
+        "Triangles: source not identical to the insertion; the VAF can be",
+        "too low because the insertion is captured less efficiently."
+      )
+    },
+    sprintf(
+      "Not shown: %d row(s) without a source coverage, %d inherited site/sample pair(s) without the site (VAF 0),",
+      no_vaf,
+      non_carrier
+    ),
+    sprintf(
+      "%d with only index-hopped reads (VAF below the carrier fraction of the site's highest VAF).",
+      hopped
     )
-  },
-  sprintf(
-    "Not shown: %d row(s) without a source coverage, %d inherited site/sample pair(s) without the site (VAF 0),",
-    no_vaf,
-    non_carrier
   ),
-  sprintf(
-    "%d with only index-hopped reads (VAF below the carrier fraction of the site's highest VAF).",
-    hopped
-  ),
-  sep = "\n"
+  collapse = "\n"
 )
 
 ## Plot ----------------------------------------------------------------------

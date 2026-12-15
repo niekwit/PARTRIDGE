@@ -184,8 +184,9 @@ an insertion is somatic. A low VAF with an identical source is more convincing.
   and inherited sites in their carriers (`carrier` TRUE; samples with only index-hopped reads are
   left out). A fourth group, inherited sites with one carrier (`single_carrier`), is added when
   there are any. One point per site and sample with its confidence interval, on a log scale, with
-  the median per group and dashed lines at 0.5 and 1. Filled points have an identical source,
-  open points do not (`source_identical`). The caption counts the rows that are not shown.
+  the median per group and dashed lines at 0.5 and 1. Points are coloured by the sample's
+  genotype (from `metadata.xlsx`, WT first). Circles have an identical source, triangles do not
+  (`source_identical`), so a low VAF can be judged by both. The caption counts the rows that are not shown.
   See [Allele frequencies](#allele-frequencies) for how to read it.
 
 `plots/snp_blocks.pdf`
