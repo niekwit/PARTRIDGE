@@ -124,16 +124,23 @@ if (length(missing) > 0) {
 }
 if (!"on_strain_segment" %in% names(vaf)) {
   if (!is.null(opts$flagged_xlsx)) {
-    flagged <- read.xlsx(opts$flagged_xlsx, sheet = "insertions") |>
-      transmute(
-        name,
+    flagged <- read.xlsx(opts$flagged_xlsx, sheet = "insertions")
+    # opposite-strand sites at one position share a name
+    key <- if ("strand" %in% intersect(names(vaf), names(flagged))) {
+      c("name", "strand", "Expt.ID")
+    } else {
+      c("name", "Expt.ID")
+    }
+    flagged <- flagged |>
+      mutate(
         Expt.ID = trimws(as.character(mouse)),
         on_strain_segment = as.logical(on_strain_segment)
       ) |>
-      distinct(name, Expt.ID, .keep_all = TRUE)
+      select(all_of(c(key, "on_strain_segment"))) |>
+      distinct(across(all_of(key)), .keep_all = TRUE)
     vaf <- vaf |>
       mutate(Expt.ID = as.character(Expt.ID)) |>
-      left_join(flagged, by = c("name", "Expt.ID"))
+      left_join(flagged, by = key)
     message("on_strain_segment taken from ", opts$flagged_xlsx)
   } else {
     vaf$on_strain_segment <- FALSE

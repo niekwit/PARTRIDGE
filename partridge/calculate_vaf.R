@@ -35,10 +35,15 @@
 # Source match: the VAF assumes that the insertion is captured as efficiently
 # as its source, which holds when the source is an identical copy.
 # "source_identical" is TRUE when the BLAT identity of the insertion's LTR
-# ends to its best source (best_hit_identity, rule 5) is at least
-# --identical-min (default 100). A non-identical source (a related element,
-# e.g. from a non-reference strain) can be captured less efficiently, and the
-# VAF can then be much too low.
+# ends to both LTRs of its source (source_identity of rule 5, the lower of
+# the two) is at least --identical-min (default 100). A non-identical source
+# (a related element, e.g. from a non-reference strain) can be captured less
+# efficiently, and the VAF can then be much too low. Tables without
+# source_identity (from before it was added) get NA: best_hit_identity
+# belongs to the best single BLAT hit, which is often another element.
+#
+# Sites are identified by name and strand: opposite-strand sites at the same
+# position share a name. Tables without strand use the name alone.
 #
 # Usage:
 #   Rscript partridge/calculate_vaf.R \
@@ -101,8 +106,7 @@ vaf_ci <- function(n, source_coverage, conf_level) {
 
 opts <- parse_args(commandArgs(trailingOnly = TRUE))
 
-insertions <- read.xlsx(opts$insertions) |>
-  select(name, Expt.ID, n, score)
+insertions <- read.xlsx(opts$insertions)
 
 # In the audit file "mouse" holds the Expt.ID; "multi" rows are placeholders
 # (source_coverage = Inf) that cluster_source_coverage.R expands into one
@@ -116,10 +120,19 @@ selected <- if ("vaf_site" %in% names(audit)) {
 audit <- audit[selected %in% TRUE & audit$mouse != "multi", , drop = FALSE] |>
   rename(Expt.ID = mouse)
 
+# a site is its name and, where both tables have it, its strand
+site_key <- if ("strand" %in% names(audit) && "strand" %in% names(insertions)) {
+  c("name", "strand")
+} else {
+  "name"
+}
+insertions <- insertions |>
+  select(all_of(c(site_key, "Expt.ID", "n", "score")))
+
 # Samples without a call at an insertion (possible for expanded "multi"
 # insertions) have no supporting reads, so n = 0
 vaf <- audit |>
-  left_join(insertions, by = c("name", "Expt.ID")) |>
+  left_join(insertions, by = c(site_key, "Expt.ID")) |>
   mutate(
     n = coalesce(n, 0),
     source_coverage = as.numeric(source_coverage),
@@ -152,7 +165,7 @@ inherited <- if ("n_mice" %in% names(vaf)) {
 # carrier is NA, and they count towards n_carriers so that missing coverage
 # does not make a site single_carrier
 vaf <- vaf |>
-  group_by(name) |>
+  group_by(across(all_of(site_key))) |>
   mutate(
     site_max_vaf = if (any(!is.na(vaf))) max(vaf, na.rm = TRUE) else NA_real_,
     carrier = case_when(
@@ -164,9 +177,13 @@ vaf <- vaf |>
   ) |>
   ungroup()
 vaf$single_carrier <- inherited & vaf$n_carriers == 1
-vaf$source_identical <- if ("best_hit_identity" %in% names(vaf)) {
-  as.numeric(vaf$best_hit_identity) >= opts$identical_min
+vaf$source_identical <- if ("source_identity" %in% names(vaf)) {
+  as.numeric(vaf$source_identity) >= opts$identical_min
 } else {
+  message(
+    "No source_identity column (rule 5 of an older flag_novel_insertions.py):",
+    " source_identical set to NA"
+  )
   NA
 }
 
