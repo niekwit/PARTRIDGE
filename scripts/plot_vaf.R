@@ -14,9 +14,10 @@
 #     i.e. private insertions to review; shown only when there are any
 # Germline insertions are expected near 0.5 (heterozygous) or 1
 # (homozygous), drawn as dashed lines; somatic insertions well below.
-# Filled points have a source identical to the insertion (calculate_vaf.R
-# "source_identical"); open points do not, and their VAF can be too low
-# because the insertion is captured less efficiently than its source.
+# Colour: genotype of the sample (calculate_vaf.R "genotype"; one colour
+# without it). Shape: circles have a source identical to the insertion
+# (calculate_vaf.R "source_identical"); triangles do not, and their VAF can be
+# too low because the insertion is captured less efficiently than its source.
 #
 # Input:
 #   --vaf-xlsx  calculate_vaf.R output; needs name, Expt.ID, n, vaf,
@@ -87,8 +88,21 @@ parse_args <- function(argv) {
 
 opts <- parse_args(commandArgs(trailingOnly = TRUE))
 
-# Chart ink: one series colour; text and reference lines in neutral greys
-POINT_COLOUR <- "#257de0"
+# Chart ink: text and reference lines in neutral greys
+# categorical slots in fixed order (blue, orange, aqua, ...); in a scatter
+# only the first three are separable for colour-blind readers, so more
+# genotypes are warned about. Unknown genotypes are grey.
+GENOTYPE_COLOURS <- c(
+  "#257de0",
+  "#f47230",
+  "#00b894",
+  "#f2a600",
+  "#ee7fac",
+  "#008a17",
+  "#6a4ce2",
+  "#ec4647"
+)
+UNKNOWN_COLOUR <- "#9c9c9c"
 TEXT_PRIMARY <- "#191919"
 TEXT_SECONDARY <- "#666666"
 GROUPS <- c(
@@ -98,6 +112,7 @@ GROUPS <- c(
   "Inherited, one carrier"
 )
 SOURCE_LEVELS <- c("Identical", "Not identical", "Unknown")
+SOURCE_SHAPES <- c(Identical = 21, `Not identical` = 24, Unknown = 23)
 
 ## Read and group ------------------------------------------------------------
 
@@ -180,6 +195,42 @@ vaf <- vaf |>
     )
   )
 
+# Genotype order: WT first, then alphabetical; colours follow the genotype,
+# not its rank, so they stay the same when a group lacks a genotype
+if (!"genotype" %in% names(vaf)) {
+  vaf$genotype <- NA_character_
+}
+vaf$genotype <- trimws(as.character(vaf$genotype))
+vaf$genotype[vaf$genotype %in% c("", "NA")] <- NA
+genotypes <- sort(unique(na.omit(vaf$genotype)))
+genotypes <- c(intersect("WT", genotypes), setdiff(genotypes, "WT"))
+if (length(genotypes) > length(GENOTYPE_COLOURS)) {
+  stop(
+    sprintf(
+      "%d genotypes; at most %d can be coloured",
+      length(genotypes),
+      length(GENOTYPE_COLOURS)
+    ),
+    call. = FALSE
+  )
+}
+if (length(genotypes) > 3) {
+  warning(
+    "more than 3 genotypes: their colours are hard to tell apart with ",
+    "colour blindness",
+    call. = FALSE
+  )
+}
+genotype_colours <- setNames(
+  GENOTYPE_COLOURS[seq_along(genotypes)],
+  genotypes
+)
+if (anyNA(vaf$genotype)) {
+  vaf$genotype[is.na(vaf$genotype)] <- "Unknown"
+  genotype_colours <- c(genotype_colours, Unknown = UNKNOWN_COLOUR)
+}
+vaf$genotype <- factor(vaf$genotype, levels = names(genotype_colours))
+
 no_vaf <- sum(is.na(vaf$vaf))
 inherited <- !is.na(vaf$vaf) & vaf$n_mice > 1
 non_carrier <- sum(inherited & vaf$n == 0)
@@ -249,7 +300,7 @@ caption <- paste(
   "Dashed lines: germline heterozygous (0.5) and homozygous (1).",
   if (any(vaf$source_match == "Not identical")) {
     paste(
-      "Open points: source not identical to the insertion; the VAF can be",
+      "Triangles: source not identical to the insertion; the VAF can be",
       "too low because the insertion is captured less efficiently."
     )
   },
@@ -318,35 +369,38 @@ if (nrow(plotted) == 0) {
       linewidth = 0.4
     ) +
     geom_linerange(
-      aes(ymin = vaf_ci_lower, ymax = vaf_ci_upper),
+      aes(ymin = vaf_ci_lower, ymax = vaf_ci_upper, colour = genotype),
       position = jitter,
-      colour = POINT_COLOUR,
       alpha = 0.3,
-      linewidth = 0.4
+      linewidth = 0.4,
+      show.legend = FALSE
     ) +
-    # filled: identical source; open: not identical; open circles on the
-    # surface keep overlapping points apart
+    # fill: genotype; shape: source match; the white outline is a surface
+    # ring that keeps overlapping points apart
     geom_point(
-      aes(shape = source_match, fill = source_match),
+      aes(shape = source_match, fill = genotype),
       position = jitter,
-      size = 2.2,
-      colour = POINT_COLOUR,
-      stroke = 0.6,
-      alpha = 0.85
+      size = 2.3,
+      colour = "white",
+      stroke = 0.4,
+      alpha = 0.9
     ) +
-    scale_shape_manual(
-      name = "Source",
-      values = c(Identical = 21, `Not identical` = 21, Unknown = 4),
-      drop = TRUE
-    ) +
+    scale_colour_manual(values = genotype_colours, drop = FALSE) +
     scale_fill_manual(
-      name = "Source",
-      values = c(
-        Identical = POINT_COLOUR,
-        `Not identical` = "white",
-        Unknown = POINT_COLOUR
+      name = "Genotype",
+      values = genotype_colours,
+      drop = FALSE
+    ) +
+    scale_shape_manual(name = "Source", values = SOURCE_SHAPES, drop = TRUE) +
+    guides(
+      fill = guide_legend(
+        order = 1,
+        override.aes = list(shape = 21, size = 3)
       ),
-      drop = TRUE
+      shape = guide_legend(
+        order = 2,
+        override.aes = list(fill = TEXT_SECONDARY, size = 3)
+      )
     ) +
     geom_errorbar(
       data = counts |> filter(points > 0),

@@ -126,6 +126,14 @@ site_key <- if ("strand" %in% names(audit) && "strand" %in% names(insertions)) {
 } else {
   "name"
 }
+# genotype per sample (collect_insertions.R), for the VAF plot
+genotypes <- if ("genotype" %in% names(insertions)) {
+  insertions |>
+    distinct(Expt.ID, genotype) |>
+    distinct(Expt.ID, .keep_all = TRUE)
+} else {
+  NULL
+}
 insertions <- insertions |>
   select(all_of(c(site_key, "Expt.ID", "n", "score")))
 
@@ -142,6 +150,10 @@ vaf <- audit |>
       NA_real_
     )
   )
+
+if (!is.null(genotypes) && !"genotype" %in% names(vaf)) {
+  vaf <- left_join(vaf, genotypes, by = "Expt.ID")
+}
 
 # vapply keeps two columns when there are no rows (mapply would not)
 ci <- t(vapply(
