@@ -145,9 +145,10 @@ background), BLAT picks the closest related element. Mismatches at the LTR ends,
 probes bind, can make the insertion much less efficient to capture than that source, and its VAF
 then comes out too low.
 
-In the same dataset, no inherited site with an identical source had a VAF below 0.1
-in its carriers, but 7 of 124 sites with a non-identical source (median identity 98.3%) had a VAF
-below 0.1 in every carrier. A low VAF with `source_identical` FALSE is therefore no evidence that
+In the same dataset, none of 140 inherited sites with an identical source had a VAF below 0.1
+in its carriers, but 7 of 140 sites with a non-identical source (median identity 99.2%) had a VAF
+below 0.1 in every carrier (Fisher's exact test, p = 0.014). Six of the 7 were at most 98%
+identical, so the further the source is from the insertion, the more the VAF can be too low. A low VAF with `source_identical` FALSE is therefore no evidence that
 an insertion is somatic. A low VAF with an identical source is more convincing.
 
 ## Strain segments
