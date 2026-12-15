@@ -213,7 +213,9 @@ rule source_coverage:
         "--source-table-xlsx {output.per_sample} > {log} 2>&1"
 
 
-# VAF = insertion molecules / source molecules, with an exact Poisson CI
+# VAF = insertion molecules / source molecules, with an exact Poisson CI;
+# also marks the carriers of inherited sites (index hopping discounted) and
+# whether the source is identical to the insertion
 rule calculate_vaf:
     input:
         insertions="results/insertions/aggregated_insertions_table.xlsx",
@@ -227,9 +229,13 @@ rule calculate_vaf:
     params:
         script=os.path.join(PARTRIDGE_DIR, "partridge/calculate_vaf.R"),
         conf_level=VAF["conf_level"],
+        carrier_fraction=VAF["carrier_fraction"],
+        identical_min=VAF["identical_min"],
     shell:
         "Rscript {params.script} "
         "--insertions {input.insertions} "
         "--source-coverage {input.coverage} "
         "--conf-level {params.conf_level} "
+        "--carrier-fraction {params.carrier_fraction} "
+        "--identical-min {params.identical_min} "
         "--output {output} > {log} 2>&1"

@@ -55,6 +55,10 @@ Rule 5
   otherwise overlap inside the LTR and the identity of the true source drops below 93%. Sources
   scoring within 1% of the best (`--score-tolerance`) are all listed in `source_candidates`, and
   `source_unique` is FALSE when there is more than one. Check them all before designing primers.
+  `source_identity` is the BLAT identity of the insertion's LTR ends to the source (the lower of
+  its two LTR hits, both in `source_ltr_identities`). `best_hit` and `best_hit_identity` describe
+  the best single hit, which is often another element, such as a solo LTR: do not read them as
+  the identity of the source.
 
 ### Annotation 6: strain segments
 
