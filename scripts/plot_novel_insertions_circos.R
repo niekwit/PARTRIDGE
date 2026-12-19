@@ -1,12 +1,12 @@
 #!/usr/bin/env Rscript
 
 # One circos plot per sample of the somatic insertion sites that
-# flag_novel_insertions.py flagged as possible novel insertions (all five
-# manual validation rules evaluated and passed), with one row of plots per
-# genotype. Sites are drawn on the primary chromosomes (autosomes and X) and
-# coloured by strand. With --include-strain-segment FALSE, sites marked
-# "on_strain_segment" (annotation 6: in a cluster on a non-reference strain
-# segment of their sample, probably inherited) are left out.
+# flag_novel_insertions.py flagged as possible novel insertions (rules 1-5
+# evaluated and passed), with one row of plots per genotype. Sites are drawn
+# on the primary chromosomes (autosomes and X) and coloured by strand. With
+# --apply-rule6 TRUE (default), sites that fail rule 6, marked
+# "on_strain_segment" (in a cluster on a non-reference strain segment of
+# their sample, probably inherited), are left out.
 #
 # The source element of each site (column "source", the top-ranked LTR pair
 # of rule 5) is drawn as a triangle in the inner half of the site track and
@@ -44,9 +44,9 @@ usage <- paste(
   "                          genotype)",
   "  --reference-genotype G  Genotype drawn in the first row, if present",
   "                          (default: WT)",
-  "  --include-strain-segment TRUE|FALSE",
-  "                          Draw sites marked on_strain_segment (default:",
-  "                          TRUE)",
+  "  --apply-rule6 TRUE|FALSE",
+  "                          Leave out sites that fail rule 6 (marked",
+  "                          on_strain_segment) (default: TRUE)",
   sep = "\n"
 )
 
@@ -54,7 +54,7 @@ parse_args <- function(argv) {
   opts <- list(
     genotype_column = "genotype",
     reference_genotype = "WT",
-    include_strain_segment = "TRUE"
+    apply_rule6 = "TRUE"
   )
   keys <- c(
     "--flagged-xlsx",
@@ -63,7 +63,7 @@ parse_args <- function(argv) {
     "--output",
     "--genotype-column",
     "--reference-genotype",
-    "--include-strain-segment"
+    "--apply-rule6"
   )
   i <- 1
   while (i <= length(argv)) {
@@ -95,9 +95,9 @@ parse_args <- function(argv) {
       call. = FALSE
     )
   }
-  opts$include_strain_segment <- as.logical(opts$include_strain_segment)
-  if (is.na(opts$include_strain_segment)) {
-    stop("--include-strain-segment must be TRUE or FALSE", call. = FALSE)
+  opts$apply_rule6 <- as.logical(opts$apply_rule6)
+  if (is.na(opts$apply_rule6)) {
+    stop("--apply-rule6 must be TRUE or FALSE", call. = FALSE)
   }
   opts
 }
@@ -152,19 +152,19 @@ if (length(missing) > 0) {
 flagged$seqname <- as.character(flagged$seqname)
 flagged$mouse <- trimws(as.character(flagged$mouse))
 
-# Somatic sites that passed every rule; a site with a rule left unevaluated
-# (e.g. rule 2 without a repeat annotation) has not passed all five
+# Somatic sites that passed rules 1-5; a site with a rule left unevaluated
+# (e.g. rule 2 without a repeat annotation) has not passed them all
 passed <- subset(
   flagged,
   mouse != "multi" &
     as.logical(possible_novel_insertion) %in% TRUE &
     (is.na(rules_not_evaluated) | rules_not_evaluated == "")
 )
-if (!opts$include_strain_segment) {
+if (opts$apply_rule6) {
   if (!"on_strain_segment" %in% names(passed)) {
     stop(
       sprintf(
-        "--include-strain-segment FALSE needs column on_strain_segment in %s",
+        "--apply-rule6 TRUE needs column on_strain_segment in %s",
         opts$flagged_xlsx
       ),
       call. = FALSE
@@ -172,7 +172,7 @@ if (!opts$include_strain_segment) {
   }
   on_segment <- as.logical(passed$on_strain_segment) %in% TRUE
   message(sprintf(
-    "%d passing site(s) on a strain segment are not drawn",
+    "%d site(s) fail rule 6 (on a strain segment) and are not drawn",
     sum(on_segment)
   ))
   passed <- passed[!on_segment, ]
@@ -482,8 +482,8 @@ for (g in genotype_levels) {
 
 mtext(
   paste0(
-    "Novel retroviral insertion sites (passed rules 1-5",
-    if (opts$include_strain_segment) ")" else ", not on a strain segment)"
+    "Novel retroviral insertion sites (passed rules 1-",
+    if (opts$apply_rule6) "6)" else "5)"
   ),
   side = 3,
   outer = TRUE,

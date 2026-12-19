@@ -69,7 +69,7 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 | `vaf.conf_level` | Confidence level of the VAF interval. | `0.95` |
 | `vaf.carrier_fraction` | A sample carries an inherited site only if its VAF is at least this fraction of the site's highest VAF. Lower VAFs come from index hopping (see [Allele frequencies](output.md#allele-frequencies)). | `0.05` |
 | `vaf.identical_min` | BLAT identity (%) of the insertion's LTR ends to its source at or above which the source counts as identical (`source_identical`). | `100` |
-| `plots.circos_include_strain_segment` | Draw sites marked `on_strain_segment` (probably inherited, see [Strain segments](strain_segments.md)) in `novel_insertions_circos.pdf`. | `true` |
+| `plots.circos_apply_rule6` | Apply [rule 6](../analysis/validation.md#rule-6-not-on-a-strain-segment) in `novel_insertions_circos.pdf`: leave out sites marked `on_strain_segment` (probably inherited, see [Strain segments](strain_segments.md)). `false` draws every site that passed rules 1-5. Configs with the old key `circos_include_strain_segment` (the opposite) still work. | `true` |
 | `strain_segments` | SNP calling and filter settings of the strain-segment analysis, see below. | |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC. | `2` |
 | `ngs_tracker` | Optional registration of the run with an NGS Tracker server. | disabled |

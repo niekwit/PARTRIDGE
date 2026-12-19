@@ -1,11 +1,12 @@
 # Plots of the flagged insertion sites (flag_novel_insertions.py output)
 
 
-# One circos plot per sample of the somatic sites that passed all five
-# manual validation rules, one row of plots per genotype (metadata column
-# "genotype"), each site linked to its rule 5 source element. config.yaml
-# plots: circos_include_strain_segment false leaves out sites on a
-# non-reference strain segment (on_strain_segment).
+# One circos plot per sample of the somatic sites that passed rules 1-5, one
+# row of plots per genotype (metadata column "genotype"), each site linked to
+# its rule 5 source element. config.yaml plots: circos_apply_rule6 (default
+# true) leaves out the sites that fail rule 6 (on_strain_segment: on a
+# non-reference strain segment). The old key circos_include_strain_segment
+# is still read when circos_apply_rule6 is not set (include = not apply).
 rule plot_novel_insertions_circos:
     input:
         flagged="results/insertions/flagged_insertions.xlsx",
@@ -19,15 +20,13 @@ rule plot_novel_insertions_circos:
         "../envs/plot_insertions.yaml"
     params:
         script=os.path.join(PARTRIDGE_DIR, "scripts/plot_novel_insertions_circos.R"),
-        include_strain_segment=str(
-            bool(config.get("plots", {}).get("circos_include_strain_segment", True))
-        ).upper(),
+        apply_rule6=str(circos_apply_rule6()).upper(),
     shell:
         "Rscript {params.script} "
         "--flagged-xlsx {input.flagged} "
         "--metadata {input.metadata} "
         "--fai {input.fai} "
-        "--include-strain-segment {params.include_strain_segment} "
+        "--apply-rule6 {params.apply_rule6} "
         "--output {output} > {log} 2>&1"
 
 

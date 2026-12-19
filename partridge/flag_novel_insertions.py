@@ -109,7 +109,7 @@ Rule 5  Source LTR pair: the right-clip consensus followed directly by the
         RepeatMasker ("rmsk") or BLAT. Exact edges matter for step 6, whose
         junction windows are centred on them.
 
-Annotation 6  Strain segment (not a rule, does not change the flag): with
+Rule 6  Not on a strain segment (does not change the flag, see below): with
         --cluster-tests (cluster_tests.tsv from strain_segments.py), a site
         lies on a strain segment when its sample has a cluster of single-
         mouse sites on the same chromosome whose span includes the site, and
@@ -125,13 +125,15 @@ Annotation 6  Strain segment (not a rule, does not change the flag): with
         pass rules 1-5 because it is a real insertion. "strain_segment"
         gives the cluster span with its odds ratio, q and density fold, also
         for clusters below the thresholds; "on_strain_segment" is TRUE for sites in a
-        cluster that meets them. Without --cluster-tests, or when the file
-        does not exist (strain_segments.py writes it only when there are
-        clusters), every site is FALSE.
+        cluster that meets them, which fail rule 6. Without --cluster-tests,
+        or when the file does not exist (strain_segments.py writes it only
+        when there are clusters), every site is FALSE.
 
-possible_novel_insertion is TRUE when every evaluated rule passes;
-"failed_rules" and "rules_not_evaluated" say why it is not. It ignores
-annotation 6: filter on "on_strain_segment" as well to count somatic sites.
+possible_novel_insertion is TRUE when every evaluated rule of 1-5 passes;
+"failed_rules" and "rules_not_evaluated" say why it is not. Rule 6 is
+applied per output instead (e.g. the workflow's circos plot), because the
+VAF of the sites that fail it is the evidence that they are inherited: filter
+on "on_strain_segment" as well to count somatic sites.
 
 Output
 ------
@@ -325,26 +327,26 @@ def parse_args():
     )
     p.add_argument(
         "--cluster-tests",
-        help="annotation 6: cluster_tests.tsv from strain_segments.py (a "
+        help="rule 6: cluster_tests.tsv from strain_segments.py (a "
         "missing file means no clusters)",
     )
     p.add_argument(
         "--max-cluster-q",
         type=float,
         default=0.05,
-        help="annotation 6: largest cluster q-value (inclusive)",
+        help="rule 6: largest cluster q-value (inclusive)",
     )
     p.add_argument(
         "--min-cluster-odds",
         type=float,
         default=2.0,
-        help="annotation 6: smallest cluster odds ratio (inclusive)",
+        help="rule 6: smallest cluster odds ratio (inclusive)",
     )
     p.add_argument(
         "--min-density-fold",
         type=float,
         default=10.0,
-        help="annotation 6: smallest site-density fold of a cluster with an "
+        help="rule 6: smallest site-density fold of a cluster with an "
         "odds ratio below --min-cluster-odds (inclusive)",
     )
     args = p.parse_args()
@@ -853,10 +855,11 @@ RULES = [
         ],
     ),
     (
-        "6 (annotation)",
+        "6",
         "on_strain_segment",
-        "Strain segment, an annotation that does not change "
-        "possible_novel_insertion: TRUE when the site's sample has a cluster "
+        "Not on a strain segment; the site fails when on_strain_segment is "
+        "TRUE. Rule 6 does not change possible_novel_insertion and is "
+        "applied per output instead (e.g. the circos plot). TRUE when the site's sample has a cluster "
         "of single-mouse sites on the same chromosome whose span includes the "
         "site (cluster_tests.tsv from strain_segments.py), and the cluster's "
         "SNP test has q <= {max_cluster_q} with either odds ratio >= "
@@ -885,7 +888,7 @@ RULES = [
         "all",
         "possible_novel_insertion",
         "TRUE when every evaluated rule passes; 'failed_rules' and "
-        "'rules_not_evaluated' say why it is not. It ignores annotation 6. "
+        "'rules_not_evaluated' say why it is not. It ignores rule 6. "
         "Clips are soft clips of at "
         "least {min_clip_len} bp whose junction lies within {window} bp of "
         "first_bp. Sites whose 'mouse' matches no sample (e.g. 'multi') are "
@@ -930,7 +933,7 @@ def read_clusters(path):
 
 def strain_segment_columns(audit, clusters, args):
     """
-    Annotation 6 for every audit row (see module docstring).
+    Rule 6 for every audit row (see module docstring).
 
     Returns
     -------
@@ -959,7 +962,7 @@ def strain_segment_columns(audit, clusters, args):
         )
         on[hit] = bool(c.q <= args.max_cluster_q and (snp_block or dense))
     logger.info(
-        "Annotation 6: %d sites in a cluster, %d on a strain segment "
+        "Rule 6: %d sites in a cluster, %d on a strain segment "
         "(q <= %g, odds ratio >= %g or density >= %gx)",
         (seg != "").sum(),
         on.sum(),

@@ -15,8 +15,9 @@ for the outcome, whether the source could be identified uniquely, a `classificat
 
 ## Automated pre-screen
 
-[`flag_novel_insertions.py`](../reference/generated/flag_novel_insertions.md) checks all five rules
-for every candidate somatic site and writes the audit table back with one column per rule, the
+[`flag_novel_insertions.py`](../reference/generated/flag_novel_insertions.md) checks all five rules,
+and [rule 6](#rule-6-not-on-a-strain-segment) when given the strain-segment clusters, for every
+candidate somatic site and writes the audit table back with one column per rule, the
 TSD, a candidate `source` and a `possible_novel_insertion` flag. No site is removed, and the flag
 does not replace the manual review: use it to decide which sites to look at first.
 
@@ -60,15 +61,18 @@ Rule 5
   the best single hit, which is often another element, such as a solo LTR: do not read them as
   the identity of the source.
 
-### Annotation 6: strain segments
+### Rule 6: not on a strain segment
 
 With `--cluster-tests` (`cluster_tests.tsv` from
 [`strain_segments.py`](../reference/generated/strain_segments.md), run by the Snakemake workflow),
 `on_strain_segment` marks single-animal sites in a cluster on a chromosome segment from a
 non-reference strain background in that animal. These sites are real insertions and can pass
 rules 1-5, but they are probably inherited IAP polymorphisms of the other strain, not somatic
-insertions. The annotation does not change `possible_novel_insertion`; filter on both columns to
-count somatic sites. See [Strain segments](../workflow/strain_segments.md).
+insertions, and fail rule 6. Rule 6 does not change `possible_novel_insertion`: the VAF of these
+sites, which should look like that of inherited sites, is the evidence that they are inherited,
+so the workflow keeps them in the VAF step and applies rule 6 per output instead (the circos plot,
+`plots: circos_apply_rule6`). Filter on both columns to count somatic sites. See
+[Strain segments](../workflow/strain_segments.md).
 
 ## Manual validation with the evidence file
 

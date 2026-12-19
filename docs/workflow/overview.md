@@ -24,7 +24,7 @@ flagged insertion sites with their VAF, QC reports and plots.
     of single-animal sites lie on such a segment
     ([`strain_segments.py`](../reference/generated/strain_segments.md)).
 12. Check every single-animal site against validation rules 1-5, flag possible novel insertions,
-    and mark sites on a strain segment
+    and mark sites on a strain segment (rule 6, not part of the flag)
     ([`flag_novel_insertions.py`](../reference/generated/flag_novel_insertions.md)). Inherited
     sites are checked too, on the reads of all samples pooled, to find their source element, but
     never flagged.

@@ -48,12 +48,16 @@ strain) or homozygous non-reference at many SNPs in that region, and the other a
    X). `density_fold` is how many times denser the sites are in the span than across the genome.
    This catches segments from a strain close to the reference, which have few distinguishing SNPs
    and so a weak SNP signal, but whose sites are still densely clustered.
-6. **Annotation.** `flag_novel_insertions.py` marks the sites of a cluster as
+6. **Rule 6.** `flag_novel_insertions.py` marks the sites of a cluster as
    `on_strain_segment` in `flagged_insertions.xlsx` when its SNP test has q <= `max_cluster_q`
    and either
    - odds ratio >= `min_cluster_odds` (a clear SNP block), or
    - `density_fold` >= `min_density_fold` with density q <= `max_cluster_q` (densely clustered
      sites with a weaker SNP signal).
+
+   These sites fail rule 6. Rule 6 does not change `possible_novel_insertion`, so the sites keep
+   their VAF; `novel_insertions_circos.pdf` leaves them out unless `plots: circos_apply_rule6` is
+   `false`.
 
 ## Cluster tests
 
