@@ -227,7 +227,8 @@ genotype_colours <- setNames(
 )
 if (anyNA(vaf$genotype)) {
   vaf$genotype[is.na(vaf$genotype)] <- "Unknown"
-  genotype_colours <- c(genotype_colours, Unknown = UNKNOWN_COLOUR)
+  # replaces a genotype named "Unknown", so the factor levels stay unique
+  genotype_colours["Unknown"] <- UNKNOWN_COLOUR
 }
 vaf$genotype <- factor(vaf$genotype, levels = names(genotype_colours))
 
