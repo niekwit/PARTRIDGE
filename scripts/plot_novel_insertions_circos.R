@@ -23,7 +23,7 @@
 #                   Every sample in it gets a plot, also those without sites.
 #   --fai           FASTA index of the genome (chromosome sizes)
 #
-# Based on circos_novel_insertions.R (Nazareno).
+# Based on circos_novel_insertions.R by a lab member.
 
 suppressMessages({
   library(circlize)
