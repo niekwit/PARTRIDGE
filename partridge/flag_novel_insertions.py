@@ -1174,7 +1174,8 @@ def main():
                 # identity of the selected source's two LTR hits; best_hit
                 # can be another element (e.g. a solo LTR scoring higher)
                 ids = pair_identity[pairs[0]]
-                res["source_identity"] = round(min(ids), 1)
+                # unrounded: calculate_vaf.R compares it with --identical-min
+                res["source_identity"] = min(ids)
                 res["source_ltr_identities"] = ";".join(f"{i:.1f}" for i in ids)
                 snapped = [snap_to_repeats(p, repeats, args.snap_max) for p in pairs]
                 pairs = [p for p, _ in snapped]

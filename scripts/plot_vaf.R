@@ -158,7 +158,7 @@ if (!"on_strain_segment" %in% names(vaf)) {
       left_join(flagged, by = key)
     message("on_strain_segment taken from ", opts$flagged_xlsx)
   } else {
-    vaf$on_strain_segment <- FALSE
+    vaf$on_strain_segment <- rep(FALSE, nrow(vaf))
   }
 }
 
@@ -167,10 +167,10 @@ if (!"carrier" %in% names(vaf)) {
   vaf$carrier <- as.numeric(vaf$n) > 0
 }
 if (!"single_carrier" %in% names(vaf)) {
-  vaf$single_carrier <- FALSE
+  vaf$single_carrier <- rep(FALSE, nrow(vaf))
 }
 if (!"source_identical" %in% names(vaf)) {
-  vaf$source_identical <- NA
+  vaf$source_identical <- rep(NA, nrow(vaf))
 }
 
 vaf <- vaf |>
@@ -198,7 +198,7 @@ vaf <- vaf |>
 # Genotype order: WT first, then alphabetical; colours follow the genotype,
 # not its rank, so they stay the same when a group lacks a genotype
 if (!"genotype" %in% names(vaf)) {
-  vaf$genotype <- NA_character_
+  vaf$genotype <- rep(NA_character_, nrow(vaf))
 }
 vaf$genotype <- trimws(as.character(vaf$genotype))
 vaf$genotype[vaf$genotype %in% c("", "NA")] <- NA
