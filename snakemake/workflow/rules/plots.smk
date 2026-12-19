@@ -3,8 +3,9 @@
 
 # One circos plot per sample of the somatic sites that passed all five
 # manual validation rules, one row of plots per genotype (metadata column
-# "genotype"). config.yaml plots: circos_include_strain_segment false leaves
-# out sites on a non-reference strain segment (on_strain_segment).
+# "genotype"), each site linked to its rule 5 source element. config.yaml
+# plots: circos_include_strain_segment false leaves out sites on a
+# non-reference strain segment (on_strain_segment).
 rule plot_novel_insertions_circos:
     input:
         flagged="results/insertions/flagged_insertions.xlsx",

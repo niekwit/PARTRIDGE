@@ -35,8 +35,8 @@ flagged insertion sites with their VAF, QC reports and plots.
     [`calculate_vaf.R`](../reference/generated/calculate_vaf.md)). The carriers of inherited
     sites are counted without samples that have only index-hopped reads, and each VAF is marked by
     whether its source is identical to the insertion.
-14. Plots: circos plots of the flagged insertions per sample, inherited insertions over the
-    chromosomes, the non-reference SNP blocks per sample, and the VAF by group.
+14. Plots: circos plots of the flagged insertions and their sources per sample, inherited
+    insertions over the chromosomes, the non-reference SNP blocks per sample, and the VAF by group.
 
 The VAF in the workflow uses the automated flag and the BLAT source of rule 5. After manual
 validation, rerun it on the validated sites, see [After the workflow](review.md).

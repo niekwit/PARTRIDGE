@@ -173,7 +173,11 @@ an insertion is somatic. A low VAF with an identical source is more convincing.
 `plots/novel_insertions_circos.pdf`
 : One circos plot per sample of the single-animal sites that passed all five rules, coloured by
   strand, one row per `genotype`. Sites marked `on_strain_segment` are left out when
-  `plots: circos_include_strain_segment` is `false`. Only autosomes and X are drawn.
+  `plots: circos_include_strain_segment` is `false`. The `source` element of each site (rule 5)
+  is drawn as a triangle and linked to the site by an arrow in the site's strand colour: solid
+  when it is the only candidate (`source_unique`), dashed when it is one of several (the others,
+  in `source_candidates`, are not drawn). The panel title gives the number of sites and of unique
+  sources. Sites are drawn on the autosomes and X; Y is added when a source lies on it.
 
 `plots/inherited_insertions_chromosomes.pdf`
 : Inherited (`multi`) sites over the chromosomes; the height of each line is the number of samples
