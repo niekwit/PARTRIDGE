@@ -1191,7 +1191,8 @@ def main():
                 # identity of the selected source's two LTR hits; best_hit
                 # can be another element (e.g. a solo LTR scoring higher)
                 ids = pair_identity[pairs[0]]
-                res["source_identity"] = round(min(ids), 1)
+                # unrounded: calculate_vaf.R compares it with --identical-min
+                res["source_identity"] = min(ids)
                 res["source_ltr_identities"] = ";".join(f"{i:.1f}" for i in ids)
                 # candidates tied with the source on score are ordered only
                 # by position: the source is then one pick among equals
