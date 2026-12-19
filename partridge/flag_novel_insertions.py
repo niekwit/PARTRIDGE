@@ -95,7 +95,10 @@ Rule 5  Source LTR pair: the right-clip consensus followed directly by the
         full-length element. Candidates are ranked by the summed score of
         their two LTR hits; "source" is the first (span of both LTRs,
         1-based), "source_candidates" lists all, "source_unique" says
-        whether there is exactly one. Rule 5 is required: the source is
+        whether there is exactly one. "source_identity" is the lower BLAT
+        identity of the source's two LTR hits ("source_ltr_identities" gives
+        both); "best_hit_identity" belongs to the best single hit, which can
+        be another element, such as a solo LTR. Rule 5 is required: the source is
         needed to design primers that confirm the insertion. With several
         candidates, check them all before designing primers.
         BLAT edges can lie a few bp inside the element (LTR bases matching
@@ -659,7 +662,7 @@ def run_blat(blat, db, queries, extra_args):
     return hits
 
 
-def source_pairs(hits, args):
+def source_pairs(hits, args, with_identity=False):
     """
     Find candidate source elements (LTR pairs) among one query's BLAT hits.
 
@@ -678,6 +681,8 @@ def source_pairs(hits, args):
     args : argparse.Namespace
         Parsed arguments (min_identity, min_query_cov, max_hit_span,
         score_tolerance, pair_min, pair_max).
+    with_identity : bool
+        Also return the BLAT identities of the two LTR hits of each pair.
 
     Returns
     -------
@@ -685,7 +690,9 @@ def source_pairs(hits, args):
         (qualifying hits as a DataFrame, list of unique pairs as (chrom,
         start, end, strand) with 1-based start and end spanning both LTRs,
         best first: highest summed score of the two LTR hits, then by
-        position).
+        position). With with_identity, a third element: a dict from pair to
+        the identities (%) of the two LTR hits that give its score, highest
+        first.
     """
     ok = hits[
         (hits.identity > args.min_identity) & (hits.query_cov >= args.min_query_cov)
@@ -693,9 +700,10 @@ def source_pairs(hits, args):
     if args.max_hit_span:
         ok = ok[(ok.tEnd - ok.tStart) <= args.max_hit_span]
     if ok.empty:
-        return ok, []
+        return (ok, [], {}) if with_identity else (ok, [])
     best = ok[ok.score >= ok.score.max() * (1 - args.score_tolerance)]
     pairs = {}  # pair -> summed score of its two LTR hits
+    identity = {}  # pair -> identities of those two hits
     for _, h in best.iterrows():
         partners = ok[
             (ok.tName == h.tName)
@@ -704,8 +712,11 @@ def source_pairs(hits, args):
         ]
         for _, m in partners.iterrows():
             pair = (h.tName, min(h.tStart, m.tStart) + 1, max(h.tEnd, m.tEnd), h.strand)
-            pairs[pair] = max(pairs.get(pair, 0), h.score + m.score)
-    return ok, sorted(pairs, key=lambda p: (-pairs[p], p))
+            if h.score + m.score > pairs.get(pair, 0):
+                pairs[pair] = h.score + m.score
+                identity[pair] = tuple(sorted((h.identity, m.identity), reverse=True))
+    ranked = sorted(pairs, key=lambda p: (-pairs[p], p))
+    return (ok, ranked, identity) if with_identity else (ok, ranked)
 
 
 def snap_to_repeats(pair, repeats, max_dist, min_inward=50):
@@ -1151,7 +1162,7 @@ def main():
             loaded = set(audit["seqname"].astype(str))
             repeats.update(read_repeats(args.rmsk, set(hits["tName"]) - loaded))
         for name, h in hits.groupby("qName"):
-            ok, pairs = source_pairs(h, args)
+            ok, pairs, pair_identity = source_pairs(h, args, with_identity=True)
             res = results[int(name)]
             if not ok.empty:
                 top = ok.sort_values(["score", "identity"], ascending=False).iloc[0]
@@ -1160,6 +1171,12 @@ def main():
                 res["best_hit_query_cov"] = round(top.query_cov, 3)
             res["n_source_candidates"] = len(pairs)
             if pairs:
+                # identity of the selected source's two LTR hits; best_hit
+                # can be another element (e.g. a solo LTR scoring higher)
+                ids = pair_identity[pairs[0]]
+                # unrounded: calculate_vaf.R compares it with --identical-min
+                res["source_identity"] = min(ids)
+                res["source_ltr_identities"] = ";".join(f"{i:.1f}" for i in ids)
                 snapped = [snap_to_repeats(p, repeats, args.snap_max) for p in pairs]
                 pairs = [p for p, _ in snapped]
                 listed = [f"{c}:{s}-{e}({st})" for c, s, e, st in pairs]

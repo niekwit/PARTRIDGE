@@ -47,6 +47,15 @@ vaf:
   # source is found on the clipped reads of all samples pooled.
   include_multi: true
   conf_level: 0.95
+  # a sample carries an inherited site only if its VAF is at least this
+  # fraction of the site's highest VAF; lower VAFs come from reads assigned
+  # to the wrong sample (index hopping, typically 2-5 molecules). Sets the
+  # carrier, n_carriers and single_carrier columns of vaf.xlsx.
+  carrier_fraction: 0.05
+  # BLAT identity (%) of the insertion's LTR ends to its source at or above
+  # which the source counts as identical (source_identical in vaf.xlsx).
+  # The VAF of an insertion without an identical source can be too low.
+  identical_min: 100
 
 plots:
   # draw sites on a non-reference strain segment (flagged_insertions.xlsx

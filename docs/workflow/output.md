@@ -88,7 +88,15 @@ the `vaf` settings of `config.yaml`: by default the sites with `possible_novel_i
 : One row per site and sample with the columns of the site table, `n`, `score`,
   `source_coverage`, `vaf` and its exact confidence interval (`vaf_ci_lower`, `vaf_ci_upper`,
   `stats::poisson.test`). Inherited sites (`n_mice` > 1) have one row per sample, with `n` = 0 in
-  samples without the site.
+  samples without the site. Two checks on each VAF follow; see below for why they are needed.
+
+  | Column | Meaning |
+  |---|---|
+  | `site_max_vaf` | Highest VAF of the site over all samples. |
+  | `carrier` | TRUE if the sample carries the site: `n` > 0 and a VAF of at least `vaf.carrier_fraction` (default 0.05) × `site_max_vaf`. NA for a sample with reads but no VAF (no source coverage), which cannot be judged. |
+  | `n_carriers` | Number of carriers of the site, counting the NA ones. Unlike `n_mice`, it leaves out samples with only index-hopped reads. |
+  | `single_carrier` | TRUE for an inherited site (`n_mice` > 1) with one carrier: probably a private insertion of that sample, called inherited because of index-hopped reads. Review it like a single-animal site. |
+  | `source_identical` | TRUE if the insertion's LTR ends match both LTRs of the source with at least `vaf.identical_min` % identity (default 100; `source_identity` of rule 5). If FALSE, the VAF can be too low. NA for site tables without `source_identity`. |
 
 `vaf/source_coverage.xlsx`
 : The site table with `source_coverage` and `vaf_site` (TRUE for the sites used).
@@ -106,6 +114,42 @@ Reading the VAF:
   look like the inherited sites. A single-animal site with a VAF near 0.5 that is not on a strain
   segment can be a de novo germline insertion, present in all cells of that animal.
 - Sites without a source (rule 5 failed) get no VAF.
+
+### Index hopping: carriers of inherited sites
+
+On a patterned flow cell (NovaSeq), a small fraction of the reads of one library is assigned to
+another sample of the same lane (index hopping). A sample can then have a few molecules (2-5) of
+an insertion it does not carry. Such a sample counts towards `n_mice`, so:
+
+- inherited sites seem to occur in more samples than they do, and
+- a private insertion of one sample can be called inherited (`multi`) and drop out of the
+  single-animal candidates.
+
+In a NovaSeq dataset with 280 inherited sites, hopped reads gave at most 1.4% of the site's
+highest VAF and real carriers at least 19% (capture varies between samples, and a heterozygous
+carrier has half the VAF of a homozygous one). A sample therefore counts as a carrier only if its VAF is at least 5% of the site's
+highest VAF (`vaf.carrier_fraction`). Inherited sites with only one carrier left get
+`single_carrier` TRUE and are listed in `logs/partridge/calculate_vaf.log`. These sites were not
+flagged (inherited sites never are), so check them against the rules in their evidence and IGV as
+for a single-animal site.
+
+Index hopping from libraries of other experiments on the same lane cannot be seen here. A
+single-animal site with only a few molecules and a VAF near 0.01 can be such hopped reads too.
+
+### Source match: when the VAF can be too low
+
+The VAF assumes that the insertion is captured as efficiently as its source element, which holds
+when the insertion is a copy of a reference element. When no reference element is identical (the
+insertion's parent element is missing from the reference, for example in a non-reference strain
+background), BLAT picks the closest related element. Mismatches at the LTR ends, where the capture
+probes bind, can make the insertion much less efficient to capture than that source, and its VAF
+then comes out too low.
+
+In the same dataset, none of 140 inherited sites with an identical source had a VAF below 0.1
+in its carriers, but 7 of 140 sites with a non-identical source (median identity 99.2%) had a VAF
+below 0.1 in every carrier (Fisher's exact test, p = 0.014). Six of the 7 were at most 98%
+identical, so the further the source is from the insertion, the more the VAF can be too low. A low VAF with `source_identical` FALSE is therefore no evidence that
+an insertion is somatic. A low VAF with an identical source is more convincing.
 
 ## Strain segments
 
@@ -137,8 +181,12 @@ Reading the VAF:
 
 `plots/vaf.pdf`
 : VAF of the sites in three groups: somatic candidates, single-animal sites on a strain segment,
-  and inherited sites in the samples that carry them. One point per site and sample with its
-  confidence interval, on a log scale, with the median per group and dashed lines at 0.5 and 1.
+  and inherited sites in their carriers (`carrier` TRUE; samples with only index-hopped reads are
+  left out). A fourth group, inherited sites with one carrier (`single_carrier`), is added when
+  there are any. One point per site and sample with its confidence interval, on a log scale, with
+  the median per group and dashed lines at 0.5 and 1. Points are coloured by the sample's
+  genotype (from `metadata.xlsx`, WT first). Circles have an identical source, triangles do not
+  (`source_identical`), so a low VAF can be judged by both. The caption counts the rows that are not shown.
   See [Allele frequencies](#allele-frequencies) for how to read it.
 
 `plots/snp_blocks.pdf`
