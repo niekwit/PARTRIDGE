@@ -123,7 +123,9 @@ fraction of alleles that carry the insertion.
 
 Only manually validated insertions are used. Add two columns to `isa.audit.xlsx`:
 `classification` (TRUE for a validated insertion) and `source` (the source element, for example
-`chr6:31776305-31781572`). If the source is not unique, give one of the candidates.
+`chr6:31776305-31781572`). If the source is not unique, give one of the candidates: see
+[Source element](validation.md#source-element-rule-5) for how the candidates are found and
+ranked.
 
 ```bash
 Rscript scripts/cluster_source_coverage.R --bam sample.bam --audit-xlsx isa.audit.xlsx \

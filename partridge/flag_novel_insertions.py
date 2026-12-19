@@ -95,7 +95,13 @@ Rule 5  Source LTR pair: the right-clip consensus followed directly by the
         full-length element. Candidates are ranked by the summed score of
         their two LTR hits; "source" is the first (span of both LTRs,
         1-based), "source_candidates" lists all, "source_unique" says
-        whether there is exactly one. "source_identity" is the lower BLAT
+        whether there is exactly one. Candidates with equal scores are
+        ordered by chromosome name (as text) and position, which says
+        nothing about which is the source: "source_score" is the summed
+        score of the source, "source_candidate_scores" those of the listed
+        candidates, and "n_tied_candidates" the number of candidates
+        (source included) with the source's score; with more than one, the
+        source is an arbitrary pick among equals. "source_identity" is the lower BLAT
         identity of the source's two LTR hits ("source_ltr_identities" gives
         both); "best_hit_identity" belongs to the best single hit, which can
         be another element, such as a solo LTR. Rule 5 is required: the source is
@@ -684,7 +690,8 @@ def source_pairs(hits, args, with_identity=False):
         Parsed arguments (min_identity, min_query_cov, max_hit_span,
         score_tolerance, pair_min, pair_max).
     with_identity : bool
-        Also return the BLAT identities of the two LTR hits of each pair.
+        Also return the BLAT identities of the two LTR hits of each pair and
+        each pair's summed score.
 
     Returns
     -------
@@ -692,9 +699,10 @@ def source_pairs(hits, args, with_identity=False):
         (qualifying hits as a DataFrame, list of unique pairs as (chrom,
         start, end, strand) with 1-based start and end spanning both LTRs,
         best first: highest summed score of the two LTR hits, then by
-        position). With with_identity, a third element: a dict from pair to
-        the identities (%) of the two LTR hits that give its score, highest
-        first.
+        position, as text, for equal scores). With with_identity, two more
+        elements: a dict from pair to the identities (%) of the two LTR hits
+        that give its score, highest first, and a dict from pair to that
+        summed score.
     """
     ok = hits[
         (hits.identity > args.min_identity) & (hits.query_cov >= args.min_query_cov)
@@ -702,7 +710,7 @@ def source_pairs(hits, args, with_identity=False):
     if args.max_hit_span:
         ok = ok[(ok.tEnd - ok.tStart) <= args.max_hit_span]
     if ok.empty:
-        return (ok, [], {}) if with_identity else (ok, [])
+        return (ok, [], {}, {}) if with_identity else (ok, [])
     best = ok[ok.score >= ok.score.max() * (1 - args.score_tolerance)]
     pairs = {}  # pair -> summed score of its two LTR hits
     identity = {}  # pair -> identities of those two hits
@@ -718,7 +726,7 @@ def source_pairs(hits, args, with_identity=False):
                 pairs[pair] = h.score + m.score
                 identity[pair] = tuple(sorted((h.identity, m.identity), reverse=True))
     ranked = sorted(pairs, key=lambda p: (-pairs[p], p))
-    return (ok, ranked, identity) if with_identity else (ok, ranked)
+    return (ok, ranked, identity, pairs) if with_identity else (ok, ranked)
 
 
 def snap_to_repeats(pair, repeats, max_dist, min_inward=50):
@@ -839,8 +847,12 @@ RULES = [
         "{max_hit_span} bp qualify; hits within {score_tolerance} of the best "
         "score are best hits. A best hit with another qualifying hit on the "
         "same chromosome and strand {pair_min}-{pair_max} bp away is a "
-        "candidate source (both LTRs of one element). Source edges are moved "
-        "to RepeatMasker edges within {snap_max} bp.",
+        "candidate source (both LTRs of one element). Candidates are ranked "
+        "by the summed score of their two LTR hits ('source_score'); "
+        "'n_tied_candidates' counts those with the source's score, among "
+        "which the order (chromosome name as text, then position) is "
+        "arbitrary. Source edges are moved to RepeatMasker edges within "
+        "{snap_max} bp.",
         [
             ("max_query_side", "bp of each clip consensus in the query (0: all)"),
             ("min_identity", "minimum BLAT identity, % (exclusive)"),
@@ -1165,7 +1177,9 @@ def main():
             loaded = set(audit["seqname"].astype(str))
             repeats.update(read_repeats(args.rmsk, set(hits["tName"]) - loaded))
         for name, h in hits.groupby("qName"):
-            ok, pairs, pair_identity = source_pairs(h, args, with_identity=True)
+            ok, pairs, pair_identity, pair_score = source_pairs(
+                h, args, with_identity=True
+            )
             res = results[int(name)]
             if not ok.empty:
                 top = ok.sort_values(["score", "identity"], ascending=False).iloc[0]
@@ -1179,6 +1193,14 @@ def main():
                 ids = pair_identity[pairs[0]]
                 res["source_identity"] = round(min(ids), 1)
                 res["source_ltr_identities"] = ";".join(f"{i:.1f}" for i in ids)
+                # candidates tied with the source on score are ordered only
+                # by position: the source is then one pick among equals
+                scores = [pair_score[p] for p in pairs]
+                res["source_score"] = scores[0]
+                res["n_tied_candidates"] = scores.count(scores[0])
+                res["source_candidate_scores"] = ";".join(
+                    str(s) for s in scores[: args.max_candidates]
+                )
                 snapped = [snap_to_repeats(p, repeats, args.snap_max) for p in pairs]
                 pairs = [p for p, _ in snapped]
                 listed = [f"{c}:{s}-{e}({st})" for c, s, e, st in pairs]
