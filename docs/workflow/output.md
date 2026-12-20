@@ -60,7 +60,7 @@ results/
 `insertions/flagged_insertions.xlsx`
 : The audit table with the output of `flag_novel_insertions.py`.
   - One column per validation rule (TRUE/FALSE), the TSD, candidate source elements, and
-    `possible_novel_insertion` for sites that pass all rules. How the `source` is selected
+    `possible_novel_insertion` for sites that pass rules 1-5. How the `source` is selected
     from the candidates, and what the source columns mean, is explained under
     [Source element](../analysis/validation.md#source-element-rule-5).
   - `on_strain_segment` (TRUE: fails rule 6) and `strain_segment`: sites in a cluster on a
@@ -182,8 +182,8 @@ an insertion is somatic. A low VAF with an identical source is more convincing.
   when it is the only candidate (`source_unique`), dashed when it is the first-ranked of several
   (the others, in `source_candidates`, are not drawn). When candidates tie on score
   (`n_tied_candidates` above 1), the drawn one is an arbitrary pick among them, see
-  [Source element](../analysis/validation.md#source-element-rule-5). The panel title gives the number of sites and of unique
-  sources. Sites are drawn on the autosomes and X; Y is added when a source lies on it.
+  [Source element](../analysis/validation.md#source-element-rule-5). The panel title gives the number of sites and how many of
+  them have a unique source. Sites are drawn on the autosomes and X; Y is added when a source lies on it.
 
 `plots/inherited_insertions_chromosomes.pdf`
 : Inherited (`multi`) sites over the chromosomes; the height of each line is the number of samples

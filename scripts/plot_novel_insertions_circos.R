@@ -446,9 +446,8 @@ draw_sample_circos <- function(sample_id) {
       nrow(d),
       if (has_sources && nrow(d) > 0) {
         sprintf(
-          " (%d unique source%s)",
-          sum(ds$source_unique),
-          if (sum(ds$source_unique) == 1) "" else "s"
+          " (%d with a unique source)",
+          sum(ds$source_unique)
         )
       }
     ),
@@ -458,8 +457,14 @@ draw_sample_circos <- function(sample_id) {
 }
 
 dir.create(dirname(opts$output), showWarnings = FALSE, recursive = TRUE)
-pdf(opts$output, width = 3 * (n_cols + 0.45), height = 3.8 * n_rows + 1)
-par(oma = c(3, 1, 3, 1))
+# at least 11 in wide, so the main title and the legend fit with one or two
+# sample columns; the legend takes two rows with sources
+pdf(
+  opts$output,
+  width = max(3 * (n_cols + 0.45), 11),
+  height = 3.8 * n_rows + 1
+)
+par(oma = c(if (has_sources) 4.5 else 3, 1, 3, 1))
 layout(
   matrix(seq_len(n_rows * (n_cols + 1)), nrow = n_rows, byrow = TRUE),
   widths = c(0.45, rep(1, n_cols))
@@ -522,7 +527,7 @@ legend(
   lty = legend_items$lty,
   col = legend_items$col,
   lwd = 1.5,
-  horiz = TRUE,
+  ncol = 3,
   bty = "n",
   cex = 1.2,
   pt.cex = 1.3,
