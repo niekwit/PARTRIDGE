@@ -58,9 +58,10 @@ vaf:
   identical_min: 100
 
 plots:
-  # draw sites on a non-reference strain segment (flagged_insertions.xlsx
-  # on_strain_segment, probably inherited) in novel_insertions_circos.pdf
-  circos_include_strain_segment: true
+  # apply rule 6 in novel_insertions_circos.pdf: leave out sites on a
+  # non-reference strain segment (flagged_insertions.xlsx on_strain_segment,
+  # probably inherited); false draws every site that passed rules 1-5
+  circos_apply_rule6: true
 
 strain_segments:
   # Detection of chromosome segments from a non-reference strain background
@@ -77,7 +78,7 @@ strain_segments:
   bin_size: 5000000 # bp per bin in snp_bins.tsv and snp_blocks.pdf
   min_sites: 5 # single-mouse sites on one chromosome that make a cluster
   site_flank: 1000 # drop SNPs within this many bp of any insertion site
-  # flagged_insertions.xlsx "on_strain_segment" (annotation 6): a site lies on
+  # flagged_insertions.xlsx "on_strain_segment" (rule 6): a site lies on
   # a strain segment when its sample's cluster has SNP q <= max_cluster_q and
   # either odds ratio >= min_cluster_odds, or a site density at least
   # min_density_fold times the sample's genome-wide density (density q <=

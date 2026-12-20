@@ -134,7 +134,7 @@ rule fa_to_twobit:
 # possible novel insertions. No site is removed; germline ("multi") sites are
 # kept and never flagged, but with vaf: include_multi they are evaluated on
 # the clips of all samples pooled to find their source (VAF control). The flag is a pre-screen for manual validation, not
-# a replacement for it. Annotation 6 (on_strain_segment) marks sites in a
+# a replacement for it. Rule 6 (on_strain_segment, not in the flag) marks sites in a
 # cluster on a non-reference strain segment (rules/strain_segments.smk), so
 # that rule runs first; cluster_tests.tsv is missing when there are no
 # clusters, which the script reads as none.

@@ -135,3 +135,14 @@ logger.info("")
 
 def multi_sample_run(SAMPLES):
     return len(SAMPLES) > 1
+
+
+# Rule 6 in the circos plot (config.yaml plots: circos_apply_rule6, default
+# true); older configs set the opposite, circos_include_strain_segment
+def circos_apply_rule6():
+    plots = config.get("plots") or {}
+    if "circos_apply_rule6" in plots:
+        return bool(plots["circos_apply_rule6"])
+    if "circos_include_strain_segment" in plots:
+        return not bool(plots["circos_include_strain_segment"])
+    return True

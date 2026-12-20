@@ -12,7 +12,7 @@
 #                   the "n_mice" column written by collect_insertions.R
 #   --fai           FASTA index of the genome (chromosome sizes)
 #
-# Based on plot_insertions_chromosomes.R (Nazareno).
+# Based on plot_insertions_chromosomes.R by a lab member.
 
 suppressMessages({
   library(tidyverse)

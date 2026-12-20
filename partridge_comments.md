@@ -46,8 +46,8 @@ gives where it is, what goes wrong, the consequence, and a possible fix.
 Status is one of **fixed** (changed in the working tree, not yet committed),
 **open** (not changed), or **note** (behaviour to be aware of, no bug).
 
-Evidence from real data refers to the Nazareno run
-(`/media/niek/4TB_SSD2/analyses/PARTRIDGE/nazareno/2026_04`, 16 samples from
+Evidence from real data refers to an unpublished data set
+(16 samples from
 13 mice, run with the Snakemake workflow; 392 sites in the audit table).
 
 ## Summary
@@ -69,7 +69,7 @@ Evidence from real data refers to the Nazareno run
 | S2 | open | collect_insertions.R | `n_mice` counts samples, not mice |
 | S3 | open | collect_insertions.R | Audit `mouse` column actually holds the sample ID or `multi` |
 | S4 | open | collect_insertions.R | Plots put replicate samples of one mouse on the same x position |
-| S5 | note | Nazareno data | Replicate-only sites cluster in chromosome blocks (strain background?) |
+| S5 | note | Unpublished data | Replicate-only sites cluster in chromosome blocks (strain background?) |
 | S6 | fixed | collect_insertions.R | Metadata join without `by` could silently drop/duplicate sites |
 | S7 | fixed | collect_insertions.R | rds cache was reused even when tsv inputs changed |
 | S8 | fixed | collect_insertions.R | Required metadata `mouse` column undocumented and unchecked |
@@ -120,7 +120,7 @@ Evidence from real data refers to the Nazareno run
 **V4. Source regex requires a `chr` prefix — fixed**
 - Where: 06_cluster_source_coverage.R, `^(chr\w+):(\d+)-(\d+)$`.
 - Consequence: fails on Ensembl-style names (`11:7193912-...`), which the
-  Nazareno run uses.
+  unpublished data set uses.
 - Fix: `scripts/cluster_source_coverage.R` accepts any sequence name
   (`^([^:]+):(\d+)-(\d+)$`); tested on an Ensembl-renamed copy of
   test.bam (same result as with `chr` names).
@@ -148,7 +148,7 @@ Evidence from real data refers to the Nazareno run
 
 **V7. Other step 6 problems — fixed in cluster_source_coverage.R**
 - BAMs are found with `^\w+\.bam$`; `\w` does not match `.` or `-`, so
-  sample IDs such as `10.3C` (Nazareno) are never found. New script:
+  sample IDs such as `10.3C` (unpublished data set) are never found. New script:
   `<Expt.ID>.bam` via `--bam-dir` or `--bam`.
 - `if (!d$classification[i])` errors on an empty classification cell. New
   script: empty counts as not validated.
@@ -205,7 +205,7 @@ Evidence from real data refers to the Nazareno run
   are sequence-derived 9-mers. Different molecules sharing start bases are
   merged (undercounting, most at deep loci such as the source), so VAF is
   likely biased upward.
-- The Nazareno FASTQs do carry the UMI as an 8th `:` field
+- The FASTQs of the unpublished data set do carry the UMI as an 8th `:` field
   (`...:1074:1096:TCCACATCA`), identical in R1 and R2, so the real UMI is
   used there (verified on a UMI-annotated copy of the test tsv: n = 7 =
   distinct read pairs, versus 6 with sequence barcodes).
@@ -227,7 +227,7 @@ Evidence from real data refers to the Nazareno run
 - Consequence: a single stray read shifts the ID by 1–3 bp (junction
   microhomology, `bp.delta` −1 to −3), so the same insertion gets different
   names in different samples and is not counted as shared.
-- Nazareno: 2 loci, 6 names. 11:7193912/913/914/915 is one insertion in 9
+- Unpublished data set: 2 loci, 6 names. 11:7193912/913/914/915 is one insertion in 9
   samples (in 12.2D, 112 reads support 7193919 but one read at 7193912 sets
   the name); 12:105389037/039 is one insertion in both samples of mouse
   10.5A. 5 of the 51 "somatic" names are part of a shared site.
@@ -239,7 +239,7 @@ Evidence from real data refers to the Nazareno run
 - Where: `n_mice = length(unique(Expt.ID))`; the audit table's
   `nmice`/`multi` label is computed the same way.
 - Consequence: a site found in two samples of one mouse is called
-  germline. Nazareno (10.5A, 13.1B, 17.1B have `_1`/`_2` samples): 70 sites
+  germline. Unpublished data set (10.5A, 13.1B, 17.1B have `_1`/`_2` samples): 70 sites
   have `n_mice = 2` but occur in one mouse; single-mouse sites are 121 by
   mouse, 51 as reported.
 - Fix: count distinct metadata `mouse` values for `n_mice`, add an
@@ -302,7 +302,7 @@ Evidence from real data refers to the Nazareno run
 **E1. `multi` sites are never processed — open**
 - Where: `d[d["mouse"] == SAMPLE]` (line 79); no sample is called `multi`.
 - Consequence: sites found in more than one sample, including the 70
-  single-mouse replicate sites in the Nazareno data, never get an evidence
+  single-mouse replicate sites in the unpublished data set, never get an evidence
   file and cannot be validated as README step 5 requires.
 - Fix: together with S3, select rows whose sample list contains `SAMPLE`.
 
@@ -358,7 +358,7 @@ Evidence from real data refers to the Nazareno run
 - The workflow (`snakemake_workflows/partridge-workflow`) includes this
   fork as a submodule at `workflow/scripts/PARTRIDGE`. Changes arrive only
   after commit + push here and `git submodule update --remote` + commit
-  there. Deployed analysis directories keep their own snapshot (Nazareno:
+  there. Deployed analysis directories keep their own snapshot (unpublished data set:
   6 Jul version; its site-calling logic is identical to the current one).
 - The workflow calls only `isa_hmmer2.py` and `collect_insertions.R`, and
   passes file paths, so output-column changes (S2, S3) do not break it;
@@ -369,7 +369,7 @@ Evidence from real data refers to the Nazareno run
 
 1. S2 + S3 + E1 together (mouse-level `n_mice`, sample list in the audit
    table, collect_evidence/06/calculate_vaf updated): changes 70 site labels
-   in the Nazareno data and makes shared sites reviewable.
+   in the unpublished data set and makes shared sites reviewable.
 2. S1 (stable site ID).
 3. E4 (one-line fix for a crash), E2, E3, E5. (V3, V4, V6 and V7 are fixed
    in the new scripts/cluster_source_coverage.R; update the README step 6

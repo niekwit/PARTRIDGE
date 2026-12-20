@@ -32,7 +32,7 @@ vaf:
   identical_min: 100
 
 plots:
-  circos_include_strain_segment: true
+  circos_apply_rule6: true
 
 strain_segments:
   # the contigs of the mini reference

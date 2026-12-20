@@ -1,12 +1,19 @@
 #!/usr/bin/env Rscript
 
 # One circos plot per sample of the somatic insertion sites that
-# flag_novel_insertions.py flagged as possible novel insertions (all five
-# manual validation rules evaluated and passed), with one row of plots per
-# genotype. Sites are drawn on the primary chromosomes (autosomes and X) and
-# coloured by strand. With --include-strain-segment FALSE, sites marked
-# "on_strain_segment" (annotation 6: in a cluster on a non-reference strain
-# segment of their sample, probably inherited) are left out.
+# flag_novel_insertions.py flagged as possible novel insertions (rules 1-5
+# evaluated and passed), with one row of plots per genotype. Sites are drawn
+# on the primary chromosomes (autosomes and X) and coloured by strand. With
+# --apply-rule6 TRUE (default), sites that fail rule 6, marked
+# "on_strain_segment" (in a cluster on a non-reference strain segment of
+# their sample, probably inherited), are left out.
+#
+# The source element of each site (column "source", the top-ranked LTR pair
+# of rule 5) is drawn as a triangle in the inner half of the site track and
+# linked to its site. The link is solid when the source is the only candidate
+# ("source_unique") and dashed when it is one of several, which are not drawn
+# (see "source_candidates"). Y is drawn only when a source lies on it. Tables
+# without a "source" column give plots without sources.
 #
 # Input:
 #   --flagged-xlsx  flag_novel_insertions.py output (sheet "insertions"). Its
@@ -16,7 +23,7 @@
 #                   Every sample in it gets a plot, also those without sites.
 #   --fai           FASTA index of the genome (chromosome sizes)
 #
-# Based on circos_novel_insertions.R (Nazareno).
+# Based on circos_novel_insertions.R by a lab member.
 
 suppressMessages({
   library(circlize)
@@ -37,9 +44,9 @@ usage <- paste(
   "                          genotype)",
   "  --reference-genotype G  Genotype drawn in the first row, if present",
   "                          (default: WT)",
-  "  --include-strain-segment TRUE|FALSE",
-  "                          Draw sites marked on_strain_segment (default:",
-  "                          TRUE)",
+  "  --apply-rule6 TRUE|FALSE",
+  "                          Leave out sites that fail rule 6 (marked",
+  "                          on_strain_segment) (default: TRUE)",
   sep = "\n"
 )
 
@@ -47,7 +54,7 @@ parse_args <- function(argv) {
   opts <- list(
     genotype_column = "genotype",
     reference_genotype = "WT",
-    include_strain_segment = "TRUE"
+    apply_rule6 = "TRUE"
   )
   keys <- c(
     "--flagged-xlsx",
@@ -56,7 +63,7 @@ parse_args <- function(argv) {
     "--output",
     "--genotype-column",
     "--reference-genotype",
-    "--include-strain-segment"
+    "--apply-rule6"
   )
   i <- 1
   while (i <= length(argv)) {
@@ -88,9 +95,9 @@ parse_args <- function(argv) {
       call. = FALSE
     )
   }
-  opts$include_strain_segment <- as.logical(opts$include_strain_segment)
-  if (is.na(opts$include_strain_segment)) {
-    stop("--include-strain-segment must be TRUE or FALSE", call. = FALSE)
+  opts$apply_rule6 <- as.logical(opts$apply_rule6)
+  if (is.na(opts$apply_rule6)) {
+    stop("--apply-rule6 must be TRUE or FALSE", call. = FALSE)
   }
   opts
 }
@@ -106,15 +113,20 @@ fai <- read.table(
   colClasses = c("character", "numeric", "NULL", "NULL", "NULL")
 )
 bare <- sub("^chr", "", fai$seqname)
-chrom_sizes <- fai[grepl("^([0-9]+|X)$", bare), ]
+chrom_sizes <- fai[grepl("^([0-9]+|X|Y)$", bare), ]
 bare <- sub("^chr", "", chrom_sizes$seqname)
+# 1..n, X, Y
 chrom_sizes <- chrom_sizes[
-  order(bare == "X", suppressWarnings(as.integer(bare))),
+  order(bare == "Y", bare == "X", suppressWarnings(as.integer(bare))),
 ]
-if (nrow(chrom_sizes) == 0) {
+if (!any(grepl("^([0-9]+|X)$", sub("^chr", "", chrom_sizes$seqname)))) {
   stop(sprintf("No primary chromosomes found in %s", opts$fai), call. = FALSE)
 }
-chrom_levels <- chrom_sizes$seqname
+# sites are drawn on the autosomes and X; Y is added below if a source lies
+# on it
+chrom_levels <- chrom_sizes$seqname[
+  sub("^chr", "", chrom_sizes$seqname) != "Y"
+]
 
 ## Insertion sites ---------------------------------------------------------
 flagged <- read.xlsx(opts$flagged_xlsx, sheet = "insertions")
@@ -140,19 +152,19 @@ if (length(missing) > 0) {
 flagged$seqname <- as.character(flagged$seqname)
 flagged$mouse <- trimws(as.character(flagged$mouse))
 
-# Somatic sites that passed every rule; a site with a rule left unevaluated
-# (e.g. rule 2 without a repeat annotation) has not passed all five
+# Somatic sites that passed rules 1-5; a site with a rule left unevaluated
+# (e.g. rule 2 without a repeat annotation) has not passed them all
 passed <- subset(
   flagged,
   mouse != "multi" &
     as.logical(possible_novel_insertion) %in% TRUE &
     (is.na(rules_not_evaluated) | rules_not_evaluated == "")
 )
-if (!opts$include_strain_segment) {
+if (opts$apply_rule6) {
   if (!"on_strain_segment" %in% names(passed)) {
     stop(
       sprintf(
-        "--include-strain-segment FALSE needs column on_strain_segment in %s",
+        "--apply-rule6 TRUE needs column on_strain_segment in %s",
         opts$flagged_xlsx
       ),
       call. = FALSE
@@ -160,7 +172,7 @@ if (!opts$include_strain_segment) {
   }
   on_segment <- as.logical(passed$on_strain_segment) %in% TRUE
   message(sprintf(
-    "%d passing site(s) on a strain segment are not drawn",
+    "%d site(s) fail rule 6 (on a strain segment) and are not drawn",
     sum(on_segment)
   ))
   passed <- passed[!on_segment, ]
@@ -175,6 +187,66 @@ if (off_chrom > 0) {
 }
 passed <- passed[passed$seqname %in% chrom_levels, ]
 message(sprintf("%d passing site(s) drawn", nrow(passed)))
+
+## Source elements ---------------------------------------------------------
+# "source" is chrom:start-end (1-based, both LTRs); drawn at its midpoint
+has_sources <- "source" %in% names(passed)
+if (!has_sources) {
+  message("No 'source' column: source elements are not drawn")
+  passed$source <- rep(NA_character_, nrow(passed))
+}
+src <- regmatches(
+  passed$source,
+  regexec("^(.+):([0-9]+)-([0-9]+)$", passed$source)
+)
+passed$source_chrom <- vapply(
+  src,
+  function(m) if (length(m) == 4) m[2] else NA_character_,
+  character(1)
+)
+passed$source_pos <- vapply(
+  src,
+  function(m) {
+    if (length(m) == 4) (as.numeric(m[3]) + as.numeric(m[4])) / 2 else NA_real_
+  },
+  numeric(1)
+)
+passed$source_unique <- if ("source_unique" %in% names(passed)) {
+  as.logical(passed$source_unique) %in% TRUE
+} else {
+  rep(FALSE, nrow(passed))
+}
+if (
+  any(
+    passed$source_chrom %in%
+      chrom_sizes$seqname[
+        sub("^chr", "", chrom_sizes$seqname) == "Y"
+      ]
+  )
+) {
+  chrom_levels <- c(
+    chrom_levels,
+    chrom_sizes$seqname[sub("^chr", "", chrom_sizes$seqname) == "Y"]
+  )
+}
+chrom_sizes <- chrom_sizes[match(chrom_levels, chrom_sizes$seqname), ]
+off_source <- !is.na(passed$source_chrom) &
+  !passed$source_chrom %in% chrom_levels
+if (any(off_source)) {
+  message(sprintf(
+    "%d source(s) not on a primary chromosome are not drawn: %s",
+    sum(off_source),
+    paste(passed$source[off_source], collapse = ", ")
+  ))
+}
+passed$source_drawn <- passed$source_chrom %in% chrom_levels
+if (has_sources) {
+  message(sprintf(
+    "%d source(s) drawn, %d of them the only candidate",
+    sum(passed$source_drawn),
+    sum(passed$source_drawn & passed$source_unique)
+  ))
+}
 
 ## Metadata ----------------------------------------------------------------
 edf <- read.xlsx(opts$metadata)
@@ -240,6 +312,8 @@ chr_factor <- factor(chrom_levels, levels = chrom_levels)
 xlim_mat <- cbind(rep(0, length(chrom_levels)), chrom_sizes$length)
 
 strand_col <- c("+" = "#2c7fb8", "-" = "#d7301f")
+source_col <- "grey25"
+link_alpha <- 0.6
 
 chr_col <- setNames(
   colorRampPalette(c(
@@ -314,37 +388,83 @@ draw_sample_circos <- function(sample_id) {
     bg.border = NA
   )
 
-  # insertion sites, coloured by strand
+  # insertion sites (outer half), coloured by strand, and their source
+  # elements (inner half)
+  ds <- d[d$source_drawn, ]
   circos.track(
     sectors = chr_factor,
     ylim = c(0, 1),
     track.height = 0.18,
     panel.fun = function(x, y) {
-      sub <- d[d$seqname == CELL_META$sector.index, ]
+      chr <- CELL_META$sector.index
+      sub <- d[d$seqname == chr, ]
       if (nrow(sub) > 0) {
         circos.points(
           sub$first_bp,
-          rep(0.5, nrow(sub)),
+          rep(0.72, nrow(sub)),
           pch = 19,
           cex = 1,
           col = strand_col[sub$strand]
         )
       }
+      s <- ds[ds$source_chrom == chr, ]
+      if (nrow(s) > 0) {
+        circos.points(
+          s$source_pos,
+          rep(0.28, nrow(s)),
+          pch = 17,
+          cex = 0.8,
+          col = source_col
+        )
+      }
     },
     bg.border = NA
   )
+
+  # source -> site links, in the site's strand colour; dashed when the source
+  # is one of several candidates
+  for (i in seq_len(nrow(ds))) {
+    circos.link(
+      ds$source_chrom[i],
+      ds$source_pos[i],
+      ds$seqname[i],
+      ds$first_bp[i],
+      col = adjustcolor(strand_col[ds$strand[i]], alpha.f = link_alpha),
+      lwd = 1.2,
+      lty = if (ds$source_unique[i]) 1 else 2,
+      directional = 1,
+      arr.length = 0.12,
+      arr.width = 0.08
+    )
+  }
   circos.clear()
 
   title(
-    paste0(edf$label[edf$Expt.ID == sample_id], "\nn = ", nrow(d)),
+    paste0(
+      edf$label[edf$Expt.ID == sample_id],
+      "\nn = ",
+      nrow(d),
+      if (has_sources && nrow(d) > 0) {
+        sprintf(
+          " (%d with a unique source)",
+          sum(ds$source_unique)
+        )
+      }
+    ),
     cex.main = 1.1,
     line = 1
   )
 }
 
 dir.create(dirname(opts$output), showWarnings = FALSE, recursive = TRUE)
-pdf(opts$output, width = 3 * (n_cols + 0.45), height = 3.8 * n_rows + 1)
-par(oma = c(3, 1, 3, 1))
+# at least 11 in wide, so the main title and the legend fit with one or two
+# sample columns; the legend takes two rows with sources
+pdf(
+  opts$output,
+  width = max(3 * (n_cols + 0.45), 11),
+  height = 3.8 * n_rows + 1
+)
+par(oma = c(if (has_sources) 4.5 else 3, 1, 3, 1))
 layout(
   matrix(seq_len(n_rows * (n_cols + 1)), nrow = n_rows, byrow = TRUE),
   widths = c(0.45, rep(1, n_cols))
@@ -367,8 +487,8 @@ for (g in genotype_levels) {
 
 mtext(
   paste0(
-    "Novel retroviral insertion sites (passed rules 1-5",
-    if (opts$include_strain_segment) ")" else ", not on a strain segment)"
+    "Novel retroviral insertion sites (passed rules 1-",
+    if (opts$apply_rule6) "6)" else "5)"
   ),
   side = 3,
   outer = TRUE,
@@ -376,25 +496,43 @@ mtext(
   font = 2,
   line = 0.5
 )
-mtext(
-  "+ strand",
-  side = 1,
-  outer = TRUE,
-  line = 1,
-  at = 0.4,
-  cex = 0.9,
-  col = strand_col["+"],
-  font = 2
+# legend along the bottom margin
+par(fig = c(0, 1, 0, 1), oma = c(0, 0, 0, 0), mar = c(0, 0, 0, 0), new = TRUE)
+plot.new()
+legend_items <- data.frame(
+  label = c("+ strand site", "- strand site"),
+  pch = c(19, 19),
+  lty = c(NA, NA),
+  col = strand_col[c("+", "-")]
 )
-mtext(
-  "- strand",
-  side = 1,
-  outer = TRUE,
-  line = 1,
-  at = 0.6,
-  cex = 0.9,
-  col = strand_col["-"],
-  font = 2
+if (has_sources) {
+  legend_items <- rbind(
+    legend_items,
+    data.frame(
+      label = c(
+        "source element",
+        "link: only source candidate",
+        "link: one of several candidates"
+      ),
+      pch = c(17, NA, NA),
+      lty = c(NA, 1, 2),
+      col = c(source_col, "grey40", "grey40")
+    )
+  )
+}
+legend(
+  "bottom",
+  legend = legend_items$label,
+  pch = legend_items$pch,
+  lty = legend_items$lty,
+  col = legend_items$col,
+  lwd = 1.5,
+  ncol = 3,
+  bty = "n",
+  cex = 1.2,
+  pt.cex = 1.3,
+  inset = 0.005,
+  seg.len = 2.5
 )
 
 invisible(dev.off())

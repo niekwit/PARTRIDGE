@@ -95,7 +95,13 @@ Rule 5  Source LTR pair: the right-clip consensus followed directly by the
         full-length element. Candidates are ranked by the summed score of
         their two LTR hits; "source" is the first (span of both LTRs,
         1-based), "source_candidates" lists all, "source_unique" says
-        whether there is exactly one. "source_identity" is the lower BLAT
+        whether there is exactly one. Candidates with equal scores are
+        ordered by chromosome name (as text) and position, which says
+        nothing about which is the source: "source_score" is the summed
+        score of the source, "source_candidate_scores" those of the listed
+        candidates, and "n_tied_candidates" the number of candidates
+        (source included) with the source's score; with more than one, the
+        source is an arbitrary pick among equals. "source_identity" is the lower BLAT
         identity of the source's two LTR hits ("source_ltr_identities" gives
         both); "best_hit_identity" belongs to the best single hit, which can
         be another element, such as a solo LTR. Rule 5 is required: the source is
@@ -109,7 +115,7 @@ Rule 5  Source LTR pair: the right-clip consensus followed directly by the
         RepeatMasker ("rmsk") or BLAT. Exact edges matter for step 6, whose
         junction windows are centred on them.
 
-Annotation 6  Strain segment (not a rule, does not change the flag): with
+Rule 6  Not on a strain segment (does not change the flag, see below): with
         --cluster-tests (cluster_tests.tsv from strain_segments.py), a site
         lies on a strain segment when its sample has a cluster of single-
         mouse sites on the same chromosome whose span includes the site, and
@@ -125,13 +131,15 @@ Annotation 6  Strain segment (not a rule, does not change the flag): with
         pass rules 1-5 because it is a real insertion. "strain_segment"
         gives the cluster span with its odds ratio, q and density fold, also
         for clusters below the thresholds; "on_strain_segment" is TRUE for sites in a
-        cluster that meets them. Without --cluster-tests, or when the file
-        does not exist (strain_segments.py writes it only when there are
-        clusters), every site is FALSE.
+        cluster that meets them, which fail rule 6. Without --cluster-tests,
+        or when the file does not exist (strain_segments.py writes it only
+        when there are clusters), every site is FALSE.
 
-possible_novel_insertion is TRUE when every evaluated rule passes;
-"failed_rules" and "rules_not_evaluated" say why it is not. It ignores
-annotation 6: filter on "on_strain_segment" as well to count somatic sites.
+possible_novel_insertion is TRUE when every evaluated rule of 1-5 passes;
+"failed_rules" and "rules_not_evaluated" say why it is not. Rule 6 is
+applied per output instead (e.g. the workflow's circos plot), because the
+VAF of the sites that fail it is the evidence that they are inherited: filter
+on "on_strain_segment" as well to count somatic sites.
 
 Output
 ------
@@ -325,26 +333,26 @@ def parse_args():
     )
     p.add_argument(
         "--cluster-tests",
-        help="annotation 6: cluster_tests.tsv from strain_segments.py (a "
+        help="rule 6: cluster_tests.tsv from strain_segments.py (a "
         "missing file means no clusters)",
     )
     p.add_argument(
         "--max-cluster-q",
         type=float,
         default=0.05,
-        help="annotation 6: largest cluster q-value (inclusive)",
+        help="rule 6: largest cluster q-value (inclusive)",
     )
     p.add_argument(
         "--min-cluster-odds",
         type=float,
         default=2.0,
-        help="annotation 6: smallest cluster odds ratio (inclusive)",
+        help="rule 6: smallest cluster odds ratio (inclusive)",
     )
     p.add_argument(
         "--min-density-fold",
         type=float,
         default=10.0,
-        help="annotation 6: smallest site-density fold of a cluster with an "
+        help="rule 6: smallest site-density fold of a cluster with an "
         "odds ratio below --min-cluster-odds (inclusive)",
     )
     args = p.parse_args()
@@ -682,7 +690,8 @@ def source_pairs(hits, args, with_identity=False):
         Parsed arguments (min_identity, min_query_cov, max_hit_span,
         score_tolerance, pair_min, pair_max).
     with_identity : bool
-        Also return the BLAT identities of the two LTR hits of each pair.
+        Also return the BLAT identities of the two LTR hits of each pair and
+        each pair's summed score.
 
     Returns
     -------
@@ -690,9 +699,10 @@ def source_pairs(hits, args, with_identity=False):
         (qualifying hits as a DataFrame, list of unique pairs as (chrom,
         start, end, strand) with 1-based start and end spanning both LTRs,
         best first: highest summed score of the two LTR hits, then by
-        position). With with_identity, a third element: a dict from pair to
-        the identities (%) of the two LTR hits that give its score, highest
-        first.
+        position, as text, for equal scores). With with_identity, two more
+        elements: a dict from pair to the identities (%) of the two LTR hits
+        that give its score, highest first, and a dict from pair to that
+        summed score.
     """
     ok = hits[
         (hits.identity > args.min_identity) & (hits.query_cov >= args.min_query_cov)
@@ -700,7 +710,7 @@ def source_pairs(hits, args, with_identity=False):
     if args.max_hit_span:
         ok = ok[(ok.tEnd - ok.tStart) <= args.max_hit_span]
     if ok.empty:
-        return (ok, [], {}) if with_identity else (ok, [])
+        return (ok, [], {}, {}) if with_identity else (ok, [])
     best = ok[ok.score >= ok.score.max() * (1 - args.score_tolerance)]
     pairs = {}  # pair -> summed score of its two LTR hits
     identity = {}  # pair -> identities of those two hits
@@ -716,7 +726,7 @@ def source_pairs(hits, args, with_identity=False):
                 pairs[pair] = h.score + m.score
                 identity[pair] = tuple(sorted((h.identity, m.identity), reverse=True))
     ranked = sorted(pairs, key=lambda p: (-pairs[p], p))
-    return (ok, ranked, identity) if with_identity else (ok, ranked)
+    return (ok, ranked, identity, pairs) if with_identity else (ok, ranked)
 
 
 def snap_to_repeats(pair, repeats, max_dist, min_inward=50):
@@ -837,8 +847,12 @@ RULES = [
         "{max_hit_span} bp qualify; hits within {score_tolerance} of the best "
         "score are best hits. A best hit with another qualifying hit on the "
         "same chromosome and strand {pair_min}-{pair_max} bp away is a "
-        "candidate source (both LTRs of one element). Source edges are moved "
-        "to RepeatMasker edges within {snap_max} bp.",
+        "candidate source (both LTRs of one element). Candidates are ranked "
+        "by the summed score of their two LTR hits ('source_score'); "
+        "'n_tied_candidates' counts those with the source's score, among "
+        "which the order (chromosome name as text, then position) is "
+        "arbitrary. Source edges are moved to RepeatMasker edges within "
+        "{snap_max} bp.",
         [
             ("max_query_side", "bp of each clip consensus in the query (0: all)"),
             ("min_identity", "minimum BLAT identity, % (exclusive)"),
@@ -853,10 +867,11 @@ RULES = [
         ],
     ),
     (
-        "6 (annotation)",
+        "6",
         "on_strain_segment",
-        "Strain segment, an annotation that does not change "
-        "possible_novel_insertion: TRUE when the site's sample has a cluster "
+        "Not on a strain segment; the site fails when on_strain_segment is "
+        "TRUE. Rule 6 does not change possible_novel_insertion and is "
+        "applied per output instead (e.g. the circos plot). TRUE when the site's sample has a cluster "
         "of single-mouse sites on the same chromosome whose span includes the "
         "site (cluster_tests.tsv from strain_segments.py), and the cluster's "
         "SNP test has q <= {max_cluster_q} with either odds ratio >= "
@@ -885,7 +900,7 @@ RULES = [
         "all",
         "possible_novel_insertion",
         "TRUE when every evaluated rule passes; 'failed_rules' and "
-        "'rules_not_evaluated' say why it is not. It ignores annotation 6. "
+        "'rules_not_evaluated' say why it is not. It ignores rule 6. "
         "Clips are soft clips of at "
         "least {min_clip_len} bp whose junction lies within {window} bp of "
         "first_bp. Sites whose 'mouse' matches no sample (e.g. 'multi') are "
@@ -930,7 +945,7 @@ def read_clusters(path):
 
 def strain_segment_columns(audit, clusters, args):
     """
-    Annotation 6 for every audit row (see module docstring).
+    Rule 6 for every audit row (see module docstring).
 
     Returns
     -------
@@ -959,7 +974,7 @@ def strain_segment_columns(audit, clusters, args):
         )
         on[hit] = bool(c.q <= args.max_cluster_q and (snp_block or dense))
     logger.info(
-        "Annotation 6: %d sites in a cluster, %d on a strain segment "
+        "Rule 6: %d sites in a cluster, %d on a strain segment "
         "(q <= %g, odds ratio >= %g or density >= %gx)",
         (seg != "").sum(),
         on.sum(),
@@ -1162,7 +1177,9 @@ def main():
             loaded = set(audit["seqname"].astype(str))
             repeats.update(read_repeats(args.rmsk, set(hits["tName"]) - loaded))
         for name, h in hits.groupby("qName"):
-            ok, pairs, pair_identity = source_pairs(h, args, with_identity=True)
+            ok, pairs, pair_identity, pair_score = source_pairs(
+                h, args, with_identity=True
+            )
             res = results[int(name)]
             if not ok.empty:
                 top = ok.sort_values(["score", "identity"], ascending=False).iloc[0]
@@ -1177,6 +1194,14 @@ def main():
                 # unrounded: calculate_vaf.R compares it with --identical-min
                 res["source_identity"] = min(ids)
                 res["source_ltr_identities"] = ";".join(f"{i:.1f}" for i in ids)
+                # candidates tied with the source on score are ordered only
+                # by position: the source is then one pick among equals
+                scores = [pair_score[p] for p in pairs]
+                res["source_score"] = scores[0]
+                res["n_tied_candidates"] = scores.count(scores[0])
+                res["source_candidate_scores"] = ";".join(
+                    str(s) for s in scores[: args.max_candidates]
+                )
                 snapped = [snap_to_repeats(p, repeats, args.snap_max) for p in pairs]
                 pairs = [p for p, _ in snapped]
                 listed = [f"{c}:{s}-{e}({st})" for c, s, e, st in pairs]

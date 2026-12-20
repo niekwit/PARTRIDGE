@@ -60,8 +60,10 @@ results/
 `insertions/flagged_insertions.xlsx`
 : The audit table with the output of `flag_novel_insertions.py`.
   - One column per validation rule (TRUE/FALSE), the TSD, candidate source elements, and
-    `possible_novel_insertion` for sites that pass all rules.
-  - `on_strain_segment` (annotation 6) and `strain_segment`: sites in a cluster on a
+    `possible_novel_insertion` for sites that pass rules 1-5. How the `source` is selected
+    from the candidates, and what the source columns mean, is explained under
+    [Source element](../analysis/validation.md#source-element-rule-5).
+  - `on_strain_segment` (TRUE: fails rule 6) and `strain_segment`: sites in a cluster on a
     non-reference strain segment of their sample, see [Strain segments](strain_segments.md).
   - Inherited (`multi`) sites are never flagged. With `vaf: include_multi` (default) they are
     checked on the clipped reads of all samples pooled, to find their `source` for the VAF.
@@ -82,7 +84,9 @@ insertion (`n` of `aggregated_insertions_table.xlsx`) divided by the number of u
 spanning the outer edges of its source element in the same sample (`source_coverage`), see
 [step 6](../analysis/steps.md#step-6-measure-source-virus-coverage). The sites are selected with
 the `vaf` settings of `config.yaml`: by default the sites with `possible_novel_insertion` TRUE in
-`flagged_insertions.xlsx`, with the BLAT `source` of rule 5, and the inherited sites.
+`flagged_insertions.xlsx`, with the BLAT `source` of rule 5, and the inherited sites. With several
+equally good candidates (`n_tied_candidates` above 1), `source` is one of them, see
+[Source element](../analysis/validation.md#source-element-rule-5).
 
 `vaf/vaf.xlsx`
 : One row per site and sample with the columns of the site table, `n`, `score`,
@@ -171,9 +175,15 @@ an insertion is somatic. A low VAF with an identical source is more convincing.
 ## Plots
 
 `plots/novel_insertions_circos.pdf`
-: One circos plot per sample of the single-animal sites that passed all five rules, coloured by
-  strand, one row per `genotype`. Sites marked `on_strain_segment` are left out when
-  `plots: circos_include_strain_segment` is `false`. Only autosomes and X are drawn.
+: One circos plot per sample of the single-animal sites that passed rules 1-5, coloured by
+  strand, one row per `genotype`. With `plots: circos_apply_rule6` (default `true`), sites that
+  fail rule 6 (`on_strain_segment`) are left out. The `source` element of each site (rule 5)
+  is drawn as a triangle and linked to the site by an arrow in the site's strand colour: solid
+  when it is the only candidate (`source_unique`), dashed when it is the first-ranked of several
+  (the others, in `source_candidates`, are not drawn). When candidates tie on score
+  (`n_tied_candidates` above 1), the drawn one is an arbitrary pick among them, see
+  [Source element](../analysis/validation.md#source-element-rule-5). The panel title gives the number of sites and how many of
+  them have a unique source. Sites are drawn on the autosomes and X; Y is added when a source lies on it.
 
 `plots/inherited_insertions_chromosomes.pdf`
 : Inherited (`multi`) sites over the chromosomes; the height of each line is the number of samples
