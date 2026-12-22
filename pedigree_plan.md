@@ -1,8 +1,26 @@
 # Plan: using pedigree data to separate inherited from somatic insertions
 
-Status (2026-12-20): plan only, no code changed. On hold until the relationship data
-(parents, litters) for the mice of the unpublished data set are available. That data set
-has no sequenced parents, so the parent-based parts below apply to later data sets.
+Status (2026-12-22): implemented in `partridge/site_support.py`,
+`partridge/classify_inheritance.R` and the workflow rules `site_support` and
+`classify_inheritance` (output `results/inheritance/`, docs in `docs/workflow/output.md`,
+section Inheritance). The real relationship data (parents, litters) of the unpublished data
+set are still to come; it has no sequenced parents, so the parent-based parts apply to later
+data sets. Differences from the plan below:
+
+- Phase 1 (pedigree sheet and checks): done as planned.
+- Phase 2 (count by mouse in `collect_insertions.R`): not done. The classifier pools the
+  replicate samples of a mouse itself; `n_mice` / `multi` are unchanged (S2 stays open).
+- Phase 3 (every site in every sample): done, from the `isa.tsv` reads, counted exactly like
+  `n` (identical counts in all called samples of the unpublished data set).
+- Phases 4 and 5 (power, germline call): replaced by one rule on the exact VAF CI of each
+  mouse: `germline` when the lower bound is >= `germline_min_vaf` (0.1), `not_germline` when
+  the upper bound is below it, `undetermined` otherwise. The upper bound already accounts for
+  coverage, so no separately calibrated v_het is needed.
+- Phase 6: done, with an extra class `recurrent (low VAF)` for sites called in several mice
+  without a germline copy anywhere.
+- Kinship check (section 5): sheet `kinship_check` (Jaccard of shared germline copies per
+  pair of mice, with the pedigree relation); no Mantel test yet (vegan is not in the
+  workflow environments).
 
 ## 1. How inherited sites are caught now
 

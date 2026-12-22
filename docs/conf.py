@@ -54,6 +54,8 @@ SCRIPTS = [
     ("partridge/strain_segments.py", "strain_segments", None),
     ("scripts/cluster_source_coverage.R", "cluster_source_coverage", None),
     ("partridge/calculate_vaf.R", "calculate_vaf", None),
+    ("partridge/site_support.py", "site_support", None),
+    ("partridge/classify_inheritance.R", "classify_inheritance", None),
     ("partridge/ervk_enrichment_qc.py", "ervk_enrichment_qc", None),
     ("partridge/check_strain_insertion.py", "check_strain_insertion", None),
     ("scripts/plot_novel_insertions_circos.R", "plot_novel_insertions_circos", None),

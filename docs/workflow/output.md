@@ -31,6 +31,9 @@ results/
 │   ├── source_coverage.xlsx
 │   ├── source_coverage_per_sample.xlsx
 │   └── vaf.xlsx
+├── inheritance/
+│   ├── site_support.tsv
+│   └── inheritance.xlsx
 ├── strain_segments/
 │   ├── snps.vcf.gz
 │   └── tables/
@@ -118,6 +121,8 @@ Reading the VAF:
   look like the inherited sites. A single-animal site with a VAF near 0.5 that is not on a strain
   segment can be a de novo germline insertion, present in all cells of that animal.
 - Sites without a source (rule 5 failed) get no VAF.
+- [Inheritance](#inheritance) combines these readings, per site, with the support in every
+  sample and the relations between the mice.
 
 ### Index hopping: carriers of inherited sites
 
@@ -154,6 +159,83 @@ in its carriers, but 7 of 140 sites with a non-identical source (median identity
 below 0.1 in every carrier (Fisher's exact test, p = 0.014). Six of the 7 were at most 98%
 identical, so the further the source is from the insertion, the more the VAF can be too low. A low VAF with `source_identical` FALSE is therefore no evidence that
 an insertion is somatic. A low VAF with an identical source is more convincing.
+
+## Inheritance
+
+`n_mice` and `multi` say in how many samples a site was **called**. A sample gets a call only when
+it has junction reads at both LTR ends, so a mouse that carries an inherited insertion at low
+coverage, or with reads at one end only, has no call, and the site looks private (and possibly
+somatic) to another mouse. Sharing alone also cannot say whether the mice sharing a site are
+related, nor whether a site seen in one mouse could still be inherited.
+
+The inheritance step therefore:
+
+1. counts the molecules of every VAF site in every sample, also where it was not called, from the
+   `isa.tsv` reads, exactly as `n` (the VAF numerator) is counted
+   ([`site_support.py`](../reference/generated/site_support.md));
+2. computes, per site and mouse (replicate samples pooled), the VAF and its exact CI against the
+   source coverage of that mouse, and calls the mouse `germline` when the lower CI bound is at
+   least `inheritance.germline_min_vaf` (default 0.1), `not_germline` when the upper bound is below
+   it, and `undetermined` otherwise. Inherited insertions have a VAF of about 0.5 or 1; index-hopped
+   reads and somatic insertions give a few percent. Unlike `carrier` in `vaf.xlsx`, which compares a
+   sample with the site's highest VAF, this also works for sites with a low VAF everywhere;
+3. combines this with rule 6 and, when `metadata.xlsx` has a [`pedigree`
+   sheet](setup.md#optional-relationships-between-the-mice-sheet-pedigree), with how the mice are
+   related ([`classify_inheritance.R`](../reference/generated/classify_inheritance.md)).
+
+How the relations are used:
+
+- **Carriers related or not.** A site with a germline copy in a parent and its offspring, or in
+  siblings, is inherited. One shared by unrelated mice is an IAP variant segregating in the colony
+  or a recurrent artefact.
+- **Parents sequenced.** A site with a germline copy in one mouse whose parents were both
+  sequenced and lack it was not inherited: it is a new insertion in a parent's germ cells or in the
+  early embryo. Before, such a site was indistinguishable from an inherited one.
+- **Siblings only.** A site in one mouse can still be inherited: a heterozygous parent passes an
+  insertion to each pup with probability 1/2. When k full siblings were tested and lack it, the
+  chance that an insertion from one heterozygous parent reached none of them is 0.5^k
+  (`p_missed_in_sibs`; Mendelian arithmetic, not a statistical test).
+
+`inheritance/site_support.tsv`
+: Molecules (`n`) and junction positions (`n_junctions`) of every site in every sample.
+
+`inheritance/inheritance.xlsx`
+: Sheet `sites`, one row per site:
+
+  | Column | Meaning |
+  |---|---|
+  | `inheritance_class` | See the table below. |
+  | `called_in` | Mice in which the site was called (`collect_insertions.R`). |
+  | `germline_mice`, `n_germline_mice` | Mice with a germline copy. |
+  | `not_germline_mice`, `undetermined_mice` | Mice without a germline copy, and mice that cannot be judged. |
+  | `carrier_relations` | Relations between the pairs of germline mice (pedigree). |
+  | `parents` | For a site with one germline mouse: its sire and dam and their status (`not sequenced` when they have no sample). |
+  | `n_sibs_not_germline`, `p_missed_in_sibs` | Full siblings tested without a germline copy, and 0.5^k. |
+  | `evidence` | The evidence in words: calls without a germline VAF (index hopping), siblings, rule 6, non-identical source. |
+
+  | `inheritance_class` | Meaning |
+  |---|---|
+  | `inherited (parent)` | Germline copy in a mouse and in one of its parents. |
+  | `inherited (family)` | Germline copy in two or more related mice. |
+  | `shared (unrelated)` | Germline copy in two or more unrelated mice: a variant segregating in the colony, or a recurrent artefact. |
+  | `shared` | Germline copy in two or more mice; no pedigree. |
+  | `germline (not in parents)` | Germline copy in one mouse; both parents sequenced and without it: a new germline insertion. |
+  | `inherited (strain segment)` | Germline copy in one mouse, on a strain segment (rule 6). |
+  | `germline (one carrier)` | Germline copy in one mouse only: inherited from a parent that was not sequenced, or new. |
+  | `recurrent (low VAF)` | No germline copy; called in two or more mice, each below germline level: a recurrent artefact, or an inherited insertion whose VAF is too low (non-identical source). |
+  | `somatic` | No germline copy; called in one mouse, with a VAF below germline level. |
+  | `undetermined` | Neither could be decided (no source coverage, or a CI spanning the threshold). |
+
+  Sheet `mice`: one row per site and mouse with `n`, `source_coverage`, `vaf`, its CI, `status`
+  and `called`. Sheet `kinship_check`: for every pair of mice, the germline copies they share
+  among the sites carried by some but not all mice, the Jaccard index and the pedigree relation.
+  Related mice should share more; a pair that shares far more or less than its relation suggests
+  points to a sample swap or a pedigree error. Sheet `classes`: the classes and the parameters of
+  the run.
+
+A non-identical source (`source_identical` FALSE) can make a VAF too low (see
+[Source match](#source-match-when-the-vaf-can-be-too-low)): a `somatic` or `recurrent (low VAF)`
+site with that note is weaker evidence than one with an identical source.
 
 ## Strain segments
 
