@@ -69,6 +69,14 @@ jobs:
           assert vaf["carrier"].iloc[0] and not vaf["single_carrier"].iloc[0], vaf.T
           cols = ["name", "Expt.ID", "n", "source_coverage", "vaf"]
           print(vaf[cols + ["n_carriers", "source_identical"]])
+          # a VAF of ~3% in the only mouse: somatic; its parents (pedigree
+          # sheet) were not sequenced
+          inh = pd.read_excel(f"{res}/inheritance/inheritance.xlsx", sheet_name="sites")
+          inh = inh[inh["name"] == "15:10000"]
+          assert len(inh) == 1, inh.T
+          assert inh["inheritance_class"].iloc[0] == "somatic", inh.T
+          assert inh["parents"].isna().all(), inh.T
+          print(inh[["name", "inheritance_class", "called_in", "not_germline_mice"]])
           EOF
 
       - name: Test report
