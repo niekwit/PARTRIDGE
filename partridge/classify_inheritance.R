@@ -13,8 +13,10 @@
 # only could still be inherited.
 #
 # Per site and mouse (replicate samples of one mouse pooled):
-#   n                molecules supporting the site (site_support.py, counted
-#                    like the VAF numerator, also in samples without a call)
+#   n                molecules supporting the site: in a sample with a call
+#                    the VAF numerator n of vaf.xlsx; in a sample without a
+#                    call the site_support.py count (same read filters and
+#                    UMI rule, junctions within a window of the site)
 #   source_coverage  molecules spanning the edges of the site's source
 #                    (source_coverage_per_sample.xlsx)
 #   vaf              n / source_coverage, with the exact CI of calculate_vaf.R
@@ -48,7 +50,9 @@
 #   shared (unrelated)        germline in two or more mice, none related: an
 #                             IAP variant segregating in the colony, or a
 #                             recurrent artefact
-#   shared                    germline in two or more mice, no pedigree
+#   shared                    germline in two or more mice whose relation
+#                             is unknown (no pedigree, or a mouse missing
+#                             from it)
 #   germline (not in parents) germline in one mouse; both its parents were
 #                             sequenced and lack it: a new insertion in a
 #                             parent's germ cells or in the early embryo
@@ -77,8 +81,9 @@
 #   mice           one row per site and mouse: n, source_coverage, vaf, CI,
 #                  status, and whether the site was called in the mouse
 #   kinship_check  one row per pair of sequenced mice: germline sites shared
-#                  among the sites with a germline copy in some but not all
-#                  mice, their Jaccard index, and the pedigree relation.
+#                  among the sites with a germline copy in two or more, but
+#                  not all, mice, their Jaccard index (NA without such
+#                  sites), and the pedigree relation.
 #                  Related mice should share more; a pair that shares much
 #                  more or less than its relation suggests points to a sample
 #                  swap or a pedigree error
@@ -383,6 +388,11 @@ if (!all(c("name", "strand", "Expt.ID", "n", "source") %in% names(vaf))) {
   stop(opts$vaf, " needs the columns name, strand, Expt.ID, n and source")
 }
 vaf$Expt.ID <- clean(vaf$Expt.ID)
+# an empty sheet reads as logical columns, which cannot be joined
+for (col in c("name", "strand", "source")) {
+  vaf[[col]] <- as.character(vaf[[col]])
+}
+vaf$n <- as.numeric(vaf$n)
 optional_logical <- function(col) {
   if (col %in% names(vaf)) as.logical(vaf[[col]]) else rep(NA, nrow(vaf))
 }
@@ -399,7 +409,7 @@ sites <- vaf |>
     source = first(source),
     source_identical = first(source_identical),
     on_strain_segment = any(on_strain_segment %in% TRUE),
-    called_mice = list(sort(unique(mouse[as.numeric(n) > 0 & !is.na(mouse)]))),
+    called_mice = list(sort(unique(mouse[n > 0 & !is.na(mouse)]))),
     .groups = "drop"
   )
 
@@ -420,10 +430,23 @@ if (length(unknown) > 0) {
 }
 coverage <- read.xlsx(opts$source_coverage)
 coverage$Expt.ID <- clean(coverage$Expt.ID)
+coverage$source <- as.character(coverage$source)
+coverage$coverage <- as.numeric(coverage$coverage)
+
+# Molecules of a sample with a call: the VAF numerator of vaf.xlsx, which
+# sums every junction of the site's cluster in collect_insertions.R (a
+# single-linkage chain can reach beyond the window of site_support.py).
+# Samples without a call keep the site_support.py count.
+called_n <- vaf |>
+  filter(n > 0) |>
+  group_by(name, strand, Expt.ID) |>
+  summarise(n_called = sum(n), .groups = "drop")
 
 # per site and mouse; replicate samples of a mouse are pooled
 per_mouse <- support |>
   inner_join(select(sites, name, strand, source), by = c("name", "strand")) |>
+  left_join(called_n, by = c("name", "strand", "Expt.ID")) |>
+  mutate(n = ifelse(is.na(n_called), n, n_called)) |>
   left_join(
     select(coverage, source, Expt.ID, coverage),
     by = c("source", "Expt.ID")
@@ -462,7 +485,12 @@ per_mouse <- per_mouse |>
     by = c("name", "strand")
   ) |>
   mutate(
-    called = mapply(function(m, called) m %in% called, mouse, called_mice)
+    # vapply stays logical when there are no rows (mapply gives a list)
+    called = vapply(
+      seq_along(mouse),
+      function(i) mouse[i] %in% called_mice[[i]],
+      logical(1)
+    )
   ) |>
   select(-called_mice)
 
@@ -590,13 +618,28 @@ classified <- lapply(seq_len(nrow(sites)), function(i) {
   }
   as.data.frame(classify_site(sites[i, ], pm), stringsAsFactors = FALSE)
 })
+# typed columns, so that a run without sites still writes every column
+class_columns <- data.frame(
+  called_in = character(0),
+  germline_mice = character(0),
+  n_germline_mice = integer(0),
+  not_germline_mice = character(0),
+  undetermined_mice = character(0),
+  carrier_relations = character(0),
+  parents = character(0),
+  n_sibs_not_germline = integer(0),
+  p_missed_in_sibs = numeric(0),
+  inheritance_class = character(0),
+  evidence = character(0)
+)
 site_table <- sites |>
   select(-called_mice) |>
-  bind_cols(bind_rows(classified)) |>
+  bind_cols(bind_rows(c(list(class_columns), classified))) |>
   relocate(inheritance_class, .after = first_bp)
 
-# Kinship check: pairwise sharing of germline copies at the sites carried by
-# some but not all mice
+# Kinship check: pairwise sharing of germline copies at the sites with a
+# germline copy in two or more, but not all, mice (sites in one mouse or in
+# every mouse say nothing about how two mice are related)
 seq_mice <- sort(unique(per_mouse$mouse))
 germline <- per_mouse |>
   filter(status == "germline") |>
@@ -604,7 +647,7 @@ germline <- per_mouse |>
   filter(n() >= 2, n() < length(seq_mice)) |>
   ungroup() |>
   mutate(site = paste(name, strand))
-kinship <- if (length(seq_mice) >= 3 && nrow(germline) > 0) {
+kinship <- if (length(seq_mice) >= 2) {
   carried <- split(germline$site, germline$mouse)
   pairs <- t(combn(seq_mice, 2))
   data.frame(mouse_a = pairs[, 1], mouse_b = pairs[, 2]) |>
@@ -648,7 +691,7 @@ class_info <- data.frame(
     "Germline copy in a mouse and in one of its parents.",
     "Germline copy in two or more related mice (siblings or same family).",
     "Germline copy in two or more mice that are not related: an IAP variant segregating in the colony, or a recurrent artefact.",
-    "Germline copy in two or more mice; no pedigree to say how they are related.",
+    "Germline copy in two or more mice whose relation is unknown: no pedigree, or a mouse missing from it.",
     "Germline copy in one mouse whose parents were both sequenced and lack it: a new insertion in a parent's germ cells or in the early embryo.",
     "Germline copy in one mouse, on a non-reference strain segment (rule 6): probably inherited with that segment.",
     "Germline copy in one mouse only: inherited from a parent that was not sequenced, or new. See p_missed_in_sibs.",
@@ -688,6 +731,10 @@ saveWorkbook(wb, opts$output, overwrite = TRUE)
 counts <- table(site_table$inheritance_class)
 message(
   "Classes: ",
-  paste0(names(counts), ": ", as.integer(counts), collapse = "; ")
+  if (length(counts) == 0) {
+    "none (no sites)"
+  } else {
+    paste0(names(counts), ": ", as.integer(counts), collapse = "; ")
+  }
 )
 message("Wrote ", nrow(site_table), " site(s) to ", opts$output)

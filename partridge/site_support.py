@@ -25,7 +25,9 @@ site's orientation (ltr.end F for strand +, R for strand -) and lies within
 left breakpoints (flag_novel_insertions.py), or first_bp alone without them.
 In the sample where a site was called this gives (nearly) the same count as
 "n"; junctions of that sample's site that lie further away (single-linkage
-chains in collect_insertions.R can span more) are not counted.
+chains in collect_insertions.R can span more) are not counted, so
+classify_inheritance.R takes "n" from vaf.xlsx for the samples with a call
+and uses these counts only for the samples without one.
 
 Input
 -----

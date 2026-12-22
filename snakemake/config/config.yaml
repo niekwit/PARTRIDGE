@@ -68,7 +68,8 @@ inheritance:
   # split by how the carriers are related, and a site in one mouse is checked
   # in its parents and siblings.
   germline_min_vaf: 0.1
-  # junctions up to this many bp outside a site's span count towards it
+  # in samples without a call, junctions up to this many bp outside a site's
+  # span count towards it (samples with a call use n from vaf.xlsx)
   window: 20
 
 plots:

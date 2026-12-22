@@ -93,7 +93,7 @@ role. Sequenced mice missing from the sheet get a warning; their relations are u
 | `vaf.carrier_fraction` | A sample carries an inherited site only if its VAF is at least this fraction of the site's highest VAF. Lower VAFs come from index hopping (see [Allele frequencies](output.md#allele-frequencies)). | `0.05` |
 | `vaf.identical_min` | BLAT identity (%) of the insertion's LTR ends to its source at or above which the source counts as identical (`source_identical`). | `100` |
 | `inheritance.germline_min_vaf` | A mouse carries a germline copy of a site when the lower CI bound of its VAF is at least this, and none when the upper bound is below it (see [Inheritance](output.md#inheritance)). | `0.1` |
-| `inheritance.window` | Junctions up to this many bp outside a site's span count towards its molecules in each sample. | `20` |
+| `inheritance.window` | In samples without a call, junctions up to this many bp outside a site's span count towards its molecules (samples with a call use `n` from `vaf.xlsx`). | `20` |
 | `plots.circos_apply_rule6` | Apply [rule 6](../analysis/validation.md#rule-6-not-on-a-strain-segment) in `novel_insertions_circos.pdf`: leave out sites marked `on_strain_segment` (probably inherited, see [Strain segments](strain_segments.md)). `false` draws every site that passed rules 1-5. Configs with the old key `circos_include_strain_segment` (the opposite) still work. | `true` |
 | `strain_segments` | SNP calling and filter settings of the strain-segment analysis, see below. | |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC. | `2` |

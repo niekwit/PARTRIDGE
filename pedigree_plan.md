@@ -10,8 +10,11 @@ data sets. Differences from the plan below:
 - Phase 1 (pedigree sheet and checks): done as planned.
 - Phase 2 (count by mouse in `collect_insertions.R`): not done. The classifier pools the
   replicate samples of a mouse itself; `n_mice` / `multi` are unchanged (S2 stays open).
-- Phase 3 (every site in every sample): done, from the `isa.tsv` reads, counted exactly like
-  `n` (identical counts in all called samples of the unpublished data set).
+- Phase 3 (every site in every sample): done, from the `isa.tsv` reads, with the read filters
+  and UMI rule of `n`, but only junctions within `inheritance.window` bp of the site (`n` sums
+  the whole single-linkage cluster, which can reach further). The counts were identical to `n`
+  in all called samples of the unpublished data set; the classifier still takes `n` from
+  `vaf.xlsx` for samples with a call and uses the window count only for samples without one.
 - Phases 4 and 5 (power, germline call): replaced by one rule on the exact VAF CI of each
   mouse: `germline` when the lower bound is >= `germline_min_vaf` (0.1), `not_germline` when
   the upper bound is below it, `undetermined` otherwise. The upper bound already accounts for
@@ -95,7 +98,7 @@ values on every replicate row and cannot list parents that were not sequenced.
 6. **Combined classification.** New rule and script `classify_inheritance`, after
    `calculate_vaf`. Inputs: `flagged_insertions.xlsx`, `vaf.xlsx`, the per-site counts of
    phase 3, `source_coverage_per_sample.xlsx` and the pedigree. Output:
-   `results/insertions/inheritance.xlsx`, one class per site plus the evidence behind it.
+   `results/inheritance/inheritance.xlsx`, one class per site plus the evidence behind it.
    Like rule 6 it does not change `possible_novel_insertion`; plots and the somatic count
    filter on the new class.
 

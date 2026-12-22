@@ -171,8 +171,12 @@ related, nor whether a site seen in one mouse could still be inherited.
 The inheritance step therefore:
 
 1. counts the molecules of every VAF site in every sample, also where it was not called, from the
-   `isa.tsv` reads, exactly as `n` (the VAF numerator) is counted
-   ([`site_support.py`](../reference/generated/site_support.md));
+   `isa.tsv` reads ([`site_support.py`](../reference/generated/site_support.md)). Reads are
+   filtered and collapsed to molecules (UMIs) as for `n`, the VAF numerator, but a sample's
+   junctions count towards a site only within `inheritance.window` bp of the site's span, whereas
+   `n` sums every junction of the site's single-linkage cluster in `collect_insertions.R`, which can
+   reach further. In samples with a call the inheritance step therefore uses `n` from `vaf.xlsx`,
+   and the `site_support.py` count only in samples without a call;
 2. computes, per site and mouse (replicate samples pooled), the VAF and its exact CI against the
    source coverage of that mouse, and calls the mouse `germline` when the lower CI bound is at
    least `inheritance.germline_min_vaf` (default 0.1), `not_germline` when the upper bound is below
@@ -197,7 +201,8 @@ How the relations are used:
   (`p_missed_in_sibs`; Mendelian arithmetic, not a statistical test).
 
 `inheritance/site_support.tsv`
-: Molecules (`n`) and junction positions (`n_junctions`) of every site in every sample.
+: Molecules (`n`) and junction positions (`n_junctions`) within `inheritance.window` bp of every
+  site in every sample.
 
 `inheritance/inheritance.xlsx`
 : Sheet `sites`, one row per site:
@@ -218,7 +223,7 @@ How the relations are used:
   | `inherited (parent)` | Germline copy in a mouse and in one of its parents. |
   | `inherited (family)` | Germline copy in two or more related mice. |
   | `shared (unrelated)` | Germline copy in two or more unrelated mice: a variant segregating in the colony, or a recurrent artefact. |
-  | `shared` | Germline copy in two or more mice; no pedigree. |
+  | `shared` | Germline copy in two or more mice whose relation is unknown: no `pedigree` sheet, or a mouse missing from it. |
   | `germline (not in parents)` | Germline copy in one mouse; both parents sequenced and without it: a new germline insertion. |
   | `inherited (strain segment)` | Germline copy in one mouse, on a strain segment (rule 6). |
   | `germline (one carrier)` | Germline copy in one mouse only: inherited from a parent that was not sequenced, or new. |
@@ -226,9 +231,11 @@ How the relations are used:
   | `somatic` | No germline copy; called in one mouse, with a VAF below germline level. |
   | `undetermined` | Neither could be decided (no source coverage, or a CI spanning the threshold). |
 
-  Sheet `mice`: one row per site and mouse with `n`, `source_coverage`, `vaf`, its CI, `status`
-  and `called`. Sheet `kinship_check`: for every pair of mice, the germline copies they share
-  among the sites carried by some but not all mice, the Jaccard index and the pedigree relation.
+  Sheet `mice`: one row per site and mouse with `n` (from `vaf.xlsx` in samples with a call,
+  otherwise from `site_support.tsv`), `source_coverage`, `vaf`, its CI, `status` and `called`.
+  Sheet `kinship_check`: for every pair of mice, the germline copies they share among the sites
+  with a germline copy in two or more, but not all, mice, the Jaccard index (empty when there is
+  no such site, e.g. with two mice) and the pedigree relation.
   Related mice should share more; a pair that shares far more or less than its relation suggests
   points to a sample swap or a pedigree error. Sheet `classes`: the classes and the parameters of
   the run.
