@@ -42,7 +42,7 @@
 # Relations between two mice: parent-offspring, full siblings (same sire and
 # dam, or same litter), half siblings (one shared parent), same family
 # (connected through other parents or litters), unrelated, or unknown (no
-# pedigree, or a mouse missing from it).
+# pedigree, or a mouse neither in it nor named as a sire or dam).
 #
 # Classes (inheritance_class), first match wins:
 #   inherited (parent)        germline in a mouse and in one of its parents
@@ -51,8 +51,8 @@
 #                             IAP variant segregating in the colony, or a
 #                             recurrent artefact
 #   shared                    germline in two or more mice whose relation
-#                             is unknown (no pedigree, or a mouse missing
-#                             from it)
+#                             is unknown (no pedigree, or a mouse neither
+#                             in it nor named as a sire or dam)
 #   germline (not in parents) germline in one mouse; both its parents were
 #                             sequenced and lack it: a new insertion in a
 #                             parent's germ cells or in the early embryo
@@ -640,7 +640,8 @@ site_table <- sites |>
 # Kinship check: pairwise sharing of germline copies at the sites with a
 # germline copy in two or more, but not all, mice (sites in one mouse or in
 # every mouse say nothing about how two mice are related)
-seq_mice <- sort(unique(per_mouse$mouse))
+# all mice of the sample sheet, so that every pair gets a row, also without sites
+seq_mice <- sort(unique(mice))
 germline <- per_mouse |>
   filter(status == "germline") |>
   group_by(name, strand) |>
@@ -691,7 +692,7 @@ class_info <- data.frame(
     "Germline copy in a mouse and in one of its parents.",
     "Germline copy in two or more related mice (siblings or same family).",
     "Germline copy in two or more mice that are not related: an IAP variant segregating in the colony, or a recurrent artefact.",
-    "Germline copy in two or more mice whose relation is unknown: no pedigree, or a mouse missing from it.",
+    "Germline copy in two or more mice whose relation is unknown: no pedigree, or a mouse neither in it nor named as a sire or dam.",
     "Germline copy in one mouse whose parents were both sequenced and lack it: a new insertion in a parent's germ cells or in the early embryo.",
     "Germline copy in one mouse, on a non-reference strain segment (rule 6): probably inherited with that segment.",
     "Germline copy in one mouse only: inherited from a parent that was not sequenced, or new. See p_missed_in_sibs.",

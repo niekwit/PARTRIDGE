@@ -223,7 +223,7 @@ How the relations are used:
   | `inherited (parent)` | Germline copy in a mouse and in one of its parents. |
   | `inherited (family)` | Germline copy in two or more related mice. |
   | `shared (unrelated)` | Germline copy in two or more unrelated mice: a variant segregating in the colony, or a recurrent artefact. |
-  | `shared` | Germline copy in two or more mice whose relation is unknown: no `pedigree` sheet, or a mouse missing from it. |
+  | `shared` | Germline copy in two or more mice whose relation is unknown: no `pedigree` sheet, or a mouse neither in it nor named as a sire or dam. |
   | `germline (not in parents)` | Germline copy in one mouse; both parents sequenced and without it: a new germline insertion. |
   | `inherited (strain segment)` | Germline copy in one mouse, on a strain segment (rule 6). |
   | `germline (one carrier)` | Germline copy in one mouse only: inherited from a parent that was not sequenced, or new. |

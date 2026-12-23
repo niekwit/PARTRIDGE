@@ -71,7 +71,9 @@ relation is unknown and that step still runs.
 
 The workflow stops when a mouse is listed twice, is its own parent or ancestor, has the same sire
 and dam, when a litter has more than one sire or dam, or when the sex does not fit the parent
-role. Sequenced mice missing from the sheet get a warning; their relations are unknown.
+role. A sequenced mouse that has no row of its own but is named as a sire or dam is known as that
+parent. Sequenced mice that are neither in a row nor named as a parent get a warning; their
+relations are unknown.
 
 ## Configuration: `config/config.yaml`
 
