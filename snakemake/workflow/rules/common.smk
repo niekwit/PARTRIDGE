@@ -69,6 +69,15 @@ VAF = {
 }
 VAF_SITES = VAF["site_table"] or "results/insertions/flagged_insertions.xlsx"
 
+# Inheritance classification (rules/partridge.smk, site_support and
+# classify_inheritance); settings from config.yaml "inheritance", with these
+# defaults for keys left out
+INHERITANCE = {
+    "germline_min_vaf": 0.1,
+    "window": 20,
+    **config.get("inheritance", {}),
+}
+
 
 indent = 21
 

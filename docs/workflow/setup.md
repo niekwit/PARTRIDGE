@@ -50,6 +50,31 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 | M1 | sampleA | WT |
 | M2 | sampleB | KO |
 
+### Optional: relationships between the mice (sheet `pedigree`)
+
+A second sheet named `pedigree`, one row per mouse, tells the workflow how the mice are related.
+It is used only by the [inheritance classification](output.md#inheritance); without it every
+relation is unknown and that step still runs.
+
+| Column | Description |
+|---|---|
+| `mouse` | Animal identifier, as in the `mouse` column of the sample sheet. |
+| `sire`, `dam` | The parents (optional). A parent needs no row of its own and need not be sequenced; a sequenced parent is one of the `mouse` values of the sample sheet. |
+| `litter` | Litter identifier (optional). Mice of one litter count as full siblings (one sire per litter is assumed). Enough when the parents are unknown. |
+| `sex` | `M` or `F` (optional); checked against `sire` and `dam`. |
+
+| mouse | sire | dam | litter | sex |
+|---|---|---|---|---|
+| M1 | S1 | D1 | L1 | M |
+| M2 | S1 | D1 | L1 | F |
+| S1 | | | | M |
+
+The workflow stops when a mouse is listed twice, is its own parent or ancestor, has the same sire
+and dam, when a litter has more than one sire or dam, or when the sex does not fit the parent
+role. A sequenced mouse that has no row of its own but is named as a sire or dam is known as that
+parent. Sequenced mice that are neither in a row nor named as a parent get a warning; their
+relations are unknown.
+
 ## Configuration: `config/config.yaml`
 
 | Key | Description | Default |
@@ -69,6 +94,8 @@ Extra columns (for example tissue) are kept and joined to the aggregated inserti
 | `vaf.conf_level` | Confidence level of the VAF interval. | `0.95` |
 | `vaf.carrier_fraction` | A sample carries an inherited site only if its VAF is at least this fraction of the site's highest VAF. Lower VAFs come from index hopping (see [Allele frequencies](output.md#allele-frequencies)). | `0.05` |
 | `vaf.identical_min` | BLAT identity (%) of the insertion's LTR ends to its source at or above which the source counts as identical (`source_identical`). | `100` |
+| `inheritance.germline_min_vaf` | A mouse carries a germline copy of a site when the lower CI bound of its VAF is at least this, and none when the upper bound is below it (see [Inheritance](output.md#inheritance)). | `0.1` |
+| `inheritance.window` | In samples without a call, junctions up to this many bp outside a site's span count towards its molecules (samples with a call use `n` from `vaf.xlsx`). | `20` |
 | `plots.circos_apply_rule6` | Apply [rule 6](../analysis/validation.md#rule-6-not-on-a-strain-segment) in `novel_insertions_circos.pdf`: leave out sites marked `on_strain_segment` (probably inherited, see [Strain segments](strain_segments.md)). `false` draws every site that passed rules 1-5. Configs with the old key `circos_include_strain_segment` (the opposite) still work. | `true` |
 | `strain_segments` | SNP calling and filter settings of the strain-segment analysis, see below. | |
 | `ervk_qc.max_mismatches` | Maximum edit distance (NM tag) for a read to count as fully matching the reference in the ERVK enrichment QC. | `2` |

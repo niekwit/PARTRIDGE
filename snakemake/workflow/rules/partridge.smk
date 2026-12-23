@@ -239,3 +239,57 @@ rule calculate_vaf:
         "--carrier-fraction {params.carrier_fraction} "
         "--identical-min {params.identical_min} "
         "--output {output} > {log} 2>&1"
+
+
+# Inheritance (rules/common.smk INHERITANCE, config.yaml "inheritance"): the
+# molecules of every VAF site in every sample, also in samples where the site
+# was not called, counted like the VAF numerator from the isa_hmmer2.py reads
+rule site_support:
+    input:
+        sites="results/vaf/vaf.xlsx",
+        tsv=expand("results/insertions/{sample}.isa.tsv", sample=SAMPLES),
+    output:
+        "results/inheritance/site_support.tsv",
+    log:
+        "logs/partridge/site_support.log",
+    conda:
+        "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/site_support.py"),
+        window=INHERITANCE["window"],
+    shell:
+        "python {params.script} "
+        "--sites {input.sites} "
+        "--tsv {input.tsv} "
+        "--window {params.window} "
+        "--output {output} > {log} 2>&1"
+
+
+# Per site and mouse: germline copy or not (VAF CI against germline_min_vaf);
+# per site: inherited, germline or somatic, using the relations between the
+# mice from the optional "pedigree" sheet of metadata.xlsx
+rule classify_inheritance:
+    input:
+        vaf="results/vaf/vaf.xlsx",
+        support="results/inheritance/site_support.tsv",
+        coverage="results/vaf/source_coverage_per_sample.xlsx",
+        metadata="config/metadata.xlsx",
+    output:
+        "results/inheritance/inheritance.xlsx",
+    log:
+        "logs/partridge/classify_inheritance.log",
+    conda:
+        "../envs/partridge.yaml"
+    params:
+        script=os.path.join(PARTRIDGE_DIR, "partridge/classify_inheritance.R"),
+        germline_min_vaf=INHERITANCE["germline_min_vaf"],
+        conf_level=VAF["conf_level"],
+    shell:
+        "Rscript {params.script} "
+        "--vaf {input.vaf} "
+        "--site-support {input.support} "
+        "--source-coverage {input.coverage} "
+        "--metadata {input.metadata} "
+        "--germline-min-vaf {params.germline_min_vaf} "
+        "--conf-level {params.conf_level} "
+        "--output {output} > {log} 2>&1"

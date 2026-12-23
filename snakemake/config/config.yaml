@@ -57,6 +57,21 @@ vaf:
   # The VAF of an insertion without an identical source can be too low.
   identical_min: 100
 
+inheritance:
+  # Inherited, germline or somatic, per site (results/inheritance/
+  # inheritance.xlsx). Every VAF site is counted in every sample, also where
+  # it was not called, and a mouse carries a germline copy when the lower CI
+  # bound of its VAF is at least germline_min_vaf (none when the upper bound
+  # is below it). Inherited insertions have a VAF of about 0.5 or 1, index-
+  # hopped reads and somatic insertions a few percent. With a "pedigree"
+  # sheet in metadata.xlsx (mouse, sire, dam, litter, sex), shared sites are
+  # split by how the carriers are related, and a site in one mouse is checked
+  # in its parents and siblings.
+  germline_min_vaf: 0.1
+  # in samples without a call, junctions up to this many bp outside a site's
+  # span count towards it (samples with a call use n from vaf.xlsx)
+  window: 20
+
 plots:
   # apply rule 6 in novel_insertions_circos.pdf: leave out sites on a
   # non-reference strain segment (flagged_insertions.xlsx on_strain_segment,
